@@ -5,14 +5,14 @@ import Dialog from '@/components/Dialog';
 import { useLibraryStore } from '@/store/libraryStore';
 import { formatBytes, getBookUsageRows, isR2Usage, type R2Usage } from './r2Usage';
 
+// Standard storage allowance at release, used only as a visual baseline.
+const FREE_STORAGE_REFERENCE_BYTES = 10_000_000_000;
+
 const labels = {
   zh: {
     title: '用量',
-    used: '已使用',
-    capacity: '桶容量上限',
-    unlimited: '无硬上限',
-    allowance: '标准存储免费额度',
-    allowanceAmount: '每账户每月 10 GB-month',
+    used: '本桶当前占用',
+    allowance: '免费容量上限',
     perBook: '每本书的占用',
     perBookNote: '含书籍文件、封面和阅读数据，按占用从大到小排列。',
     noBooks: '当前书架没有可显示的用量记录。',
@@ -22,16 +22,14 @@ const labels = {
     auth: '请使用管理员提供的访问链接重新验证。',
     unavailable: '暂时无法读取桶用量，请重试。',
     refresh: '刷新',
-    caption: '超出免费额度按量计费。这里显示当前桶占用，不是账户账单用量。',
+    caption:
+      '此用量提醒以本项目发布时 Cloudflare 提供的免费容量上限为参考，不代表账户剩余免费额度。免费容量上限可能随 Cloudflare 政策调整，请以账户实际额度为准。',
     partial: '对象较多，当前只显示已扫描部分的用量。',
   },
   en: {
     title: 'Storage usage',
-    used: 'Storage used',
-    capacity: 'Bucket capacity',
-    unlimited: 'No hard limit',
-    allowance: 'Standard storage free tier',
-    allowanceAmount: '10 GB-month per account per month',
+    used: 'Current bucket usage',
+    allowance: 'Free storage limit',
     perBook: 'Storage by book',
     perBookNote: 'Includes the book file, cover, and reading data. Largest first.',
     noBooks: 'No cloud storage usage records for books on this shelf.',
@@ -42,7 +40,7 @@ const labels = {
     unavailable: 'Could not read bucket usage. Please try again.',
     refresh: 'Refresh',
     caption:
-      'Usage above the free tier is billed. This shows current bucket usage, not account billing usage.',
+      'This reminder uses the Cloudflare free storage limit at the time of release, not the account’s remaining allowance. The limit can change with Cloudflare policy; check your account for the actual allowance.',
     partial: 'This bucket has many objects. Only the scanned portion is shown.',
   },
 };
@@ -57,7 +55,15 @@ export default function R2UsageButton() {
   const [refresh, setRefresh] = useState(0);
   const [state, setState] = useState<UsageState>('loading');
   const library = useLibraryStore((s) => s.library);
-  const sizes = typeof state === 'object' ? state.bookBytes : undefined;
+  const usage = typeof state === 'object' ? state : null;
+  const sizes = usage?.bookBytes;
+  const shownBytes = usage
+    ? (usage.complete ? '' : copy.atLeast) + formatBytes(usage.usedBytes, locale)
+    : '—';
+  const freeLimit = formatBytes(String(FREE_STORAGE_REFERENCE_BYTES), locale);
+  const percentage = usage
+    ? Math.min(100, (Number(usage.usedBytes) / FREE_STORAGE_REFERENCE_BYTES) * 100)
+    : 0;
   const books = useMemo(
     () => (open && sizes ? getBookUsageRows(library, sizes, locale) : []),
     [open, library, sizes, locale],
@@ -126,63 +132,74 @@ export default function R2UsageButton() {
       >
         {open && (
           <div className='space-y-3 px-5 pb-5'>
-            <dl className='space-y-2 text-sm'>
-              <div className='flex items-baseline justify-between gap-2'>
-                <dt>{copy.capacity}</dt>
-                <dd>{copy.unlimited}</dd>
-              </div>
-              <div className='flex items-baseline justify-between gap-2'>
-                <dt>{copy.used}</dt>
-                <dd aria-live='polite'>
-                  {typeof state === 'object'
-                    ? (state.complete ? '' : copy.atLeast) + formatBytes(state.usedBytes, locale)
-                    : '—'}
-                </dd>
-              </div>
-              <div className='flex justify-between gap-3'>
-                <dt>{copy.allowance}</dt>
-                <dd className='text-right'>{copy.allowanceAmount}</dd>
-              </div>
-            </dl>
-            <p className='text-base-content/70 text-xs' role='status'>
-              {typeof state === 'string'
-                ? copy[state]
-                : state.complete
-                  ? copy.caption
-                  : copy.partial}
-            </p>
-            <button
-              type='button'
-              className='btn btn-ghost btn-sm'
-              disabled={state === 'loading' || state === 'needsSetup'}
-              onClick={() => setRefresh((n) => n + 1)}
+            <div
+              className='bg-base-300 relative isolate overflow-hidden rounded-lg'
+              role={usage ? 'meter' : undefined}
+              aria-label={usage ? copy.used : undefined}
+              aria-valuemin={usage ? 0 : undefined}
+              aria-valuemax={usage ? 100 : undefined}
+              aria-valuenow={usage ? percentage : undefined}
+              aria-valuetext={usage ? `${shownBytes} / ${freeLimit} ${copy.allowance}` : undefined}
             >
-              {copy.refresh}
-            </button>
-            {sizes && (
-              <section className='space-y-2' aria-label={copy.perBook}>
-                <h3 className='text-sm font-medium'>{copy.perBook}</h3>
-                <p className='text-base-content/70 text-xs'>{copy.perBookNote}</p>
-                {books.length ? (
-                  <ul className='max-h-[36vh] divide-y divide-base-200 overflow-y-auto sm:max-h-56'>
-                    {books.map(({ hash, title, size }) => (
-                      <li
-                        key={hash}
-                        className='flex items-start justify-between gap-3 py-2 text-sm'
-                      >
-                        <span className='min-w-0 break-words'>{title}</span>
-                        <span className='shrink-0 tabular-nums'>
-                          {typeof state === 'object' && !state.complete ? copy.atLeast : ''}
-                          {formatBytes(size, locale)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className='text-base-content/70 text-sm'>{copy.noBooks}</p>
-                )}
-              </section>
+              <div
+                aria-hidden='true'
+                className='absolute inset-y-0 start-0 bg-green-500/55'
+                style={{ width: `${percentage}%` }}
+              />
+              <div className='relative flex min-h-12 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2 text-sm font-semibold'>
+                <span>{copy.used}</span>
+                <span className='ms-auto text-end tabular-nums'>
+                  <bdi className='whitespace-nowrap'>
+                    {shownBytes} / {freeLimit}
+                  </bdi>{' '}
+                  <span className='text-base-content/80 whitespace-nowrap text-xs font-normal'>
+                    {copy.allowance}
+                  </span>
+                </span>
+              </div>
+            </div>
+            <p className='text-base-content/70 text-xs leading-relaxed'>{copy.caption}</p>
+            {(!usage || !usage.complete) && (
+              <p className='text-base-content/70 text-xs' role='status'>
+                {typeof state === 'string' ? copy[state] : copy.partial}
+              </p>
             )}
+            <section className='border-base-200 space-y-2 border-t pt-3' aria-label={copy.perBook}>
+              <div className='flex items-center justify-between gap-2'>
+                <h3 className='text-sm font-semibold'>{copy.perBook}</h3>
+                <button
+                  type='button'
+                  className='btn btn-outline btn-sm'
+                  disabled={state === 'loading' || state === 'needsSetup'}
+                  onClick={() => setRefresh((n) => n + 1)}
+                >
+                  {copy.refresh}
+                </button>
+              </div>
+              {sizes && (
+                <>
+                  <p className='text-base-content/70 text-xs'>{copy.perBookNote}</p>
+                  {books.length ? (
+                    <ul className='max-h-[36vh] divide-y divide-base-200 overflow-y-auto sm:max-h-56'>
+                      {books.map(({ hash, title, size }) => (
+                        <li
+                          key={hash}
+                          className='flex items-start justify-between gap-3 py-2 text-sm'
+                        >
+                          <span className='min-w-0 break-words'>{title}</span>
+                          <span className='shrink-0 tabular-nums'>
+                            {!usage?.complete ? copy.atLeast : ''}
+                            {formatBytes(size, locale)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className='text-base-content/70 text-sm'>{copy.noBooks}</p>
+                  )}
+                </>
+              )}
+            </section>
           </div>
         )}
       </Dialog>

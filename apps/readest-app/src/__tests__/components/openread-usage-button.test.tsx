@@ -18,7 +18,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('opens the usage dialog on demand and shows the real byte count and free billing allowance and no hard limit', async () => {
+test('opens the usage dialog on demand and shows the real byte count as a fraction of the release-time reference', async () => {
   const fetchMock = vi.fn(async () =>
     Response.json({ usedBytes: '1250000000', capacityLimitBytes: null, complete: true }),
   );
@@ -26,9 +26,12 @@ test('opens the usage dialog on demand and shows the real byte count and free bi
   render(<R2UsageButton />);
   expect(fetchMock).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '用量' }));
-  expect(await screen.findByText('1.25 GB')).toBeTruthy();
-  expect(screen.getByText('无硬上限')).toBeTruthy();
-  expect(screen.getByText('每账户每月 10 GB-month')).toBeTruthy();
+  const meter = await screen.findByRole('meter', { name: '本桶当前占用' });
+  expect(meter.getAttribute('aria-valuetext')).toBe('1.25 GB / 10 GB 免费容量上限');
+  expect(meter.getAttribute('aria-valuenow')).toBe('12.5');
+  expect(screen.getByText(/Cloudflare 政策调整/)).toBeTruthy();
+  expect(screen.queryByText('参考线')).toBeNull();
+  expect(screen.queryByText('无硬上限')).toBeNull();
   expect(fetchMock).toHaveBeenCalledWith(
     '/api/openread/r2-usage',
     expect.objectContaining({
@@ -99,4 +102,19 @@ test('refreshes exact per-book storage and reorders visible books without modify
     '第二本3 KB',
   ]);
   expect(useLibraryStore.getState().library).toBe(library);
+});
+
+test('caps the meter at 100 percent but keeps the true scanned amount and partial warning', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({ usedBytes: '12000000000', capacityLimitBytes: null, complete: false }),
+    ),
+  );
+  render(<R2UsageButton />);
+  fireEvent.click(screen.getByRole('button', { name: '用量' }));
+  const meter = await screen.findByRole('meter');
+  expect(meter.getAttribute('aria-valuenow')).toBe('100');
+  expect(meter.getAttribute('aria-valuetext')).toBe('至少 12 GB / 10 GB 免费容量上限');
+  expect(screen.getByRole('status').textContent).toContain('只显示已扫描部分');
 });
