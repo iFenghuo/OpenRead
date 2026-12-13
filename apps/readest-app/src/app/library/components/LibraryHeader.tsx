@@ -17,6 +17,7 @@ import { useTrafficLight } from '@/hooks/useTrafficLight';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import useShortcuts from '@/hooks/useShortcuts';
 import WindowButtons from '@/components/WindowButtons';
+import R2UsageButton from '@/components/openread/R2UsageButton';
 import { getDirFromUILanguage } from '@/utils/rtl';
 import Dropdown from '@/components/Dropdown';
 import BoxedList from '@/components/settings/primitives/BoxedList';
@@ -438,6 +439,7 @@ const LibraryHeader: React.FC<LibraryHeaderProps> = ({
           </div>
         ) : (
           <div className='flex h-full items-center gap-x-2 sm:gap-x-4'>
+            {process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' && <R2UsageButton />}
             <Dropdown
               label={_('View Menu')}
               className='exclude-title-bar-mousedown dropdown-bottom dropdown-end'

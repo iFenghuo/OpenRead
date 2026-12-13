@@ -1,3 +1,5 @@
+import { handleR2Usage, r2UsagePath } from './cloudflare/r2-usage.js';
+
 const methods = 'OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, MKCOL, MOVE, COPY';
 const logKey = '_system_logs/recent.json';
 const davRoute = /^\/dav(?:\/|$)/;
@@ -19,7 +21,7 @@ function authenticate(request, env) {
   for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ actual.charCodeAt(i);
   if (diff)
     return reply(401, 'Invalid WebDAV credentials', {
-      'WWW-Authenticate': 'Basic realm="Readest R2"',
+      'WWW-Authenticate': 'Basic realm="OpenRead R2"',
     });
 }
 
@@ -205,9 +207,10 @@ async function dav(req, env, url) {
         const object = await b.put(k, body, { httpMetadata, onlyIf });
         return object ? reply(201, null, { ETag: object.httpEtag }) : reply(412, 'File changed');
       }
-      const o = req.body && !req.headers.has('Content-Length')
-        ? await putChunked(b, k, req.body, httpMetadata)
-        : await b.put(k, req.body ?? '', { httpMetadata });
+      const o =
+        req.body && !req.headers.has('Content-Length')
+          ? await putChunked(b, k, req.body, httpMetadata)
+          : await b.put(k, req.body ?? '', { httpMetadata });
       return reply(201, null, { ETag: o.httpEtag });
     }
     case 'MKCOL':
@@ -292,6 +295,16 @@ async function serveDav(req, env, ctx, url) {
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (url.pathname === r2UsagePath) {
+      return handleR2Usage(req, env.BUCKET, () => authenticate(req, env));
+    }
+    // This host owns neither Readest accounts nor the official account-backed APIs.
+    const href = url.pathname.replace(/%[0-9a-f]{2}/gi, (value) =>
+      String.fromCharCode(parseInt(value.slice(1), 16)),
+    );
+    if (/^\/(?:auth|user|link|send|api)(?:[/.]|$)/i.test(href)) {
+      return reply(404, 'Not available in OpenRead', { 'Cache-Control': 'no-store' });
+    }
     if (davRoute.test(url.pathname)) return serveDav(req, env, ctx, url);
     if (logRoute.test(url.pathname)) {
       const res = await logs(req, env, url).catch((e) => {
@@ -301,6 +314,10 @@ export default {
       res.headers.set('Cache-Control', 'no-store');
       res.headers.set('X-Frame-Options', 'DENY');
       return res;
+    }
+    // The old manifest URL is kept for installations created before the rename.
+    if (url.pathname === '/manifest.json' && ['GET', 'HEAD'].includes(req.method)) {
+      return env.ASSETS.fetch(new Request(new URL('/openread.webmanifest', url), req));
     }
     let res = await env.ASSETS.fetch(req);
     if (

@@ -430,7 +430,6 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
       <MenuItem label={_('Reading Statistics')} Icon={PiChartBar} onClick={openReadingStats} />
       <MenuItem label={_('Vocabulary')} Icon={PiCardsThree} onClick={openVocabulary} />
       <MenuItem label={_('Settings')} Icon={PiGear} onClick={openSettingsDialog} />
-      <hr aria-hidden='true' className='border-base-200 my-1' />
       <MenuItem label={_('Advanced Settings')}>
         <ul className='ms-0 flex flex-col ps-0 before:hidden'>
           <MenuItem label={_('Backup & Restore')} onClick={handleBackupRestore} />
@@ -482,11 +481,20 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
         </ul>
       </MenuItem>
       <hr aria-hidden='true' className='border-base-200 my-1' />
-      {user && userProfilePlan === 'free' && (
-        <MenuItem label={_('Upgrade to Readest Premium')} onClick={handleUpgrade} />
+      {process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] !== '1' &&
+        user &&
+        userProfilePlan === 'free' && (
+          <MenuItem label={_('Upgrade to Readest Premium')} onClick={handleUpgrade} />
+        )}
+      {isWebAppPlatform() && process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] !== '1' && (
+        <MenuItem label={_('Download Readest')} onClick={downloadReadest} />
       )}
-      {isWebAppPlatform() && <MenuItem label={_('Download Readest')} onClick={downloadReadest} />}
-      <MenuItem label={_('About Readest')} onClick={showAboutReadest} />
+      <MenuItem
+        label={
+          process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' ? _('About') : _('About Readest')
+        }
+        onClick={showAboutReadest}
+      />
     </Menu>
   );
 };

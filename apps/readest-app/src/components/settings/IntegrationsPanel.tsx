@@ -221,6 +221,10 @@ const IntegrationsPanel: React.FC = () => {
   // stick to the next open. Recognised values match the SubPage union.
   useEffect(() => {
     if (!requestedSubPage) return;
+    if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' && requestedSubPage === 'send') {
+      setRequestedSubPage(null);
+      return;
+    }
     const isCloudRequest =
       requestedSubPage === 'webdav' ||
       requestedSubPage === 'gdrive' ||
@@ -312,7 +316,9 @@ const IntegrationsPanel: React.FC = () => {
               </li>
               <li>
                 {_(
-                  'App settings, reading statistics, and dictionaries still sync through your Readest account while signed in.',
+                  process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1'
+                    ? 'App settings, reading statistics, and dictionaries stay on this device.'
+                    : 'App settings, reading statistics, and dictionaries still sync through your Readest account while signed in.',
                 )}
               </li>
             </Tips>
@@ -342,7 +348,9 @@ const IntegrationsPanel: React.FC = () => {
               </li>
               <li>
                 {_(
-                  'App settings, reading statistics, and dictionaries still sync through your Readest account while signed in.',
+                  process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1'
+                    ? 'App settings, reading statistics, and dictionaries stay on this device.'
+                    : 'App settings, reading statistics, and dictionaries still sync through your Readest account while signed in.',
                 )}
               </li>
             </Tips>
@@ -374,7 +382,9 @@ const IntegrationsPanel: React.FC = () => {
             {
               <li>
                 {_(
-                  'App settings, reading statistics, and dictionaries still sync through your Readest account while signed in.',
+                  process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1'
+                    ? 'App settings, reading statistics, and dictionaries stay on this device.'
+                    : 'App settings, reading statistics, and dictionaries still sync through your Readest account while signed in.',
                 )}
               </li>
             }
@@ -416,7 +426,9 @@ const IntegrationsPanel: React.FC = () => {
               </li>
               <li>
                 {_(
-                  'App settings, reading statistics, and dictionaries still sync through your Readest account while signed in.',
+                  process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1'
+                    ? 'App settings, reading statistics, and dictionaries stay on this device.'
+                    : 'App settings, reading statistics, and dictionaries still sync through your Readest account while signed in.',
                 )}
               </li>
             </Tips>
@@ -446,7 +458,9 @@ const IntegrationsPanel: React.FC = () => {
               </li>
               <li>
                 {_(
-                  'App settings, reading statistics, and dictionaries still sync through your Readest account while signed in.',
+                  process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1'
+                    ? 'App settings, reading statistics, and dictionaries stay on this device.'
+                    : 'App settings, reading statistics, and dictionaries still sync through your Readest account while signed in.',
                 )}
               </li>
             </Tips>
@@ -529,7 +543,7 @@ const IntegrationsPanel: React.FC = () => {
   if (subPage === 'data-flow')
     return <DataFlowPage onBack={() => setSubPage(null)} onOpenSettings={setSubPage} />;
 
-  if (subPage === 'send')
+  if (subPage === 'send' && process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] !== '1')
     return (
       <div className='my-4 w-full'>
         <SendToReadestForm onBack={() => setSubPage(null)} />
@@ -917,7 +931,9 @@ const IntegrationsPanel: React.FC = () => {
               </li>
               <li>
                 {_(
-                  'App settings, reading statistics, and dictionaries still sync through your Readest account while signed in.',
+                  process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1'
+                    ? 'App settings, reading statistics, and dictionaries stay on this device.'
+                    : 'App settings, reading statistics, and dictionaries still sync through your Readest account while signed in.',
                 )}
               </li>
             </Tips>
@@ -941,12 +957,14 @@ const IntegrationsPanel: React.FC = () => {
               status={absStatus}
               onClick={() => setSubPage('audiobookshelf')}
             />
-            <IntegrationRow
-              icon={RiSendPlaneLine}
-              title={_('Send to Readest')}
-              status={_('Email books to your library')}
-              onClick={() => setSubPage('send')}
-            />
+            {process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] !== '1' && (
+              <IntegrationRow
+                icon={RiSendPlaneLine}
+                title={_('Send to Readest')}
+                status={_('Email books to your library')}
+                onClick={() => setSubPage('send')}
+              />
+            )}
           </div>
         </div>
       </div>

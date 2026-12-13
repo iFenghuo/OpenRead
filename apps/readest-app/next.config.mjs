@@ -41,6 +41,8 @@ const nextConfig = {
         trailingSlash: true,
         env: {
           NEXT_PUBLIC_OPENREAD_WORKERS: '1',
+          // Reuse upstream's self-hosted entitlement, not a hosted account plan.
+          NEXT_PUBLIC_SELF_HOSTED: 'true',
           NEXT_PUBLIC_SUPABASE_URL: 'https://disabled.invalid',
           NEXT_PUBLIC_SUPABASE_ANON_KEY: 'offline',
         },

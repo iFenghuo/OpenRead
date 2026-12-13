@@ -159,3 +159,17 @@ it('drops Data Sync from Advanced Settings, now Sync Settings under Account', ()
   expect(screen.getByText('Advanced Settings')).toBeTruthy();
   expect(screen.queryByText('Data Sync')).toBeNull();
 });
+
+it('keeps Advanced Settings but hides hosted upgrade and download entries in OpenRead', () => {
+  vi.stubEnv('NEXT_PUBLIC_OPENREAD_WORKERS', '1');
+  try {
+    render(<SettingsMenu onPullLibrary={vi.fn()} setIsDropdownOpen={mocks.setIsDropdownOpen} />);
+    expect(screen.getByText('Settings')).toBeTruthy();
+    expect(screen.getByText('Advanced Settings')).toBeTruthy();
+    for (const label of ['Download Readest', 'Upgrade to Readest Premium']) {
+      expect(screen.queryByText(label)).toBeNull();
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

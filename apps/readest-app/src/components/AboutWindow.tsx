@@ -10,6 +10,7 @@ import { isTauriAppPlatform } from '@/services/environment';
 import { parseWebViewInfo } from '@/utils/ua';
 import { getAppVersion } from '@/utils/version';
 import { writeTextToClipboard } from '@/utils/clipboard';
+import { getUserLang } from '@/utils/misc';
 import { eventDispatcher } from '@/utils/event';
 import SupportLinks from './SupportLinks';
 import LegalLinks from './LegalLinks';
@@ -30,6 +31,9 @@ type UpdateStatus = 'checking' | 'updating' | 'updated' | 'error';
 
 export const AboutWindow = () => {
   const _ = useTranslation();
+  const openRead = process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1';
+  const name = openRead ? 'OpenRead' : 'Readest';
+  const chinese = openRead && getUserLang() === 'zh';
   const { appService } = useEnv();
   const { settings } = useSettingsStore();
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
@@ -137,7 +141,7 @@ export const AboutWindow = () => {
   // report (#5285), so tapping the label copies it. The label itself stays
   // localized; the copied string is locale-neutral and names the app first.
   const handleCopyVersion = async () => {
-    const copied = await writeTextToClipboard(`Readest ${getAppVersion()} (${browserInfo})`);
+    const copied = await writeTextToClipboard(`${name} ${getAppVersion()} (${browserInfo})`);
     if (!copied) return;
     eventDispatcher.dispatch('toast', {
       type: 'info',
@@ -151,7 +155,7 @@ export const AboutWindow = () => {
     <Dialog
       id='about_window'
       isOpen={isOpen}
-      title={_('About Readest')}
+      title={openRead ? (chinese ? '关于 OpenRead' : 'About OpenRead') : _('About Readest')}
       onClose={handleClose}
       boxClassName='sm:w-[480px]! sm:max-w-(--breakpoint-sm)! sm:h-auto'
     >
@@ -162,7 +166,18 @@ export const AboutWindow = () => {
               <Image src='/icon.png' alt='App Logo' className='h-20 w-20' width={64} height={64} />
             </div>
             <div className='flex select-text flex-col items-center'>
-              <h2 className='mb-2 text-2xl font-bold'>Readest</h2>
+              <h2 className='mb-2 text-2xl font-bold'>{name}</h2>
+              {openRead && (
+                <p className='text-base-content/75 mb-2 text-center text-sm'>
+                  {chinese ? '基于 ' : 'A fork of '}
+                  <Link href='https://github.com/readest/readest' className='underline'>
+                    readest/readest
+                  </Link>
+                  {chinese
+                    ? ' 的 fork 版本，适配 Cloudflare Workers。'
+                    : ', adapted for Cloudflare Workers.'}
+                </p>
+              )}
               <button
                 type='button'
                 title={_('Copy')}
@@ -172,8 +187,8 @@ export const AboutWindow = () => {
                 {versionInfo}
               </button>
             </div>
-            <div className='my-1 h-5'>
-              {!updateStatus && (
+            <div className='my-1 h-5' hidden={openRead}>
+              {!openRead && !updateStatus && (
                 <button
                   className='btn btn-sm btn-primary cursor-pointer p-1 text-xs'
                   onClick={appService?.hasUpdater ? handleCheckUpdate : handleShowRecentUpdates}
@@ -218,15 +233,22 @@ export const AboutWindow = () => {
             </p>
             <p className='text-neutral-content text-xs'>
               Source code is available at{' '}
-              <Link href='https://github.com/readest/readest' className='text-blue-500 underline'>
+              <Link
+                href={
+                  openRead
+                    ? 'https://github.com/inkzer0/OpenRead'
+                    : 'https://github.com/readest/readest'
+                }
+                className='text-blue-500 underline'
+              >
                 GitHub
               </Link>
               .
             </p>
 
-            <LegalLinks />
+            {!openRead && <LegalLinks />}
           </div>
-          <SupportLinks />
+          {!openRead && <SupportLinks />}
         </div>
       )}
     </Dialog>

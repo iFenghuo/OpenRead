@@ -26,7 +26,22 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export const AuthProvider = ({ children }: { children: ReactNode }) => {
+const localOnlyAuth: AuthContextType = {
+  token: null,
+  user: null,
+  login: () => {},
+  logout: () => {},
+  refresh: async () => false,
+};
+
+export const AuthProvider = ({ children }: { children: ReactNode }) =>
+  process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' ? (
+    <AuthContext.Provider value={localOnlyAuth}>{children}</AuthContext.Provider>
+  ) : (
+    <ReadestAuthProvider>{children}</ReadestAuthProvider>
+  );
+
+const ReadestAuthProvider = ({ children }: { children: ReactNode }) => {
   const [token, setToken] = useState<string | null>(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('token');

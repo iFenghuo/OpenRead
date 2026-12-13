@@ -7,26 +7,32 @@ import Providers from '@/components/Providers';
 
 import '../styles/globals.css';
 
+const openRead = process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1';
+const appName = openRead ? 'OpenRead' : 'Readest';
 const url = 'https://web.readest.com/';
 // What search results show for web.readest.com, so it names what people search
 // for. The installed apps set their own window titles, and the reader replaces
 // this with the book's title.
-const title = 'Readest Web — Free Online EPUB Reader';
-const description =
-  'Read EPUB, PDF and other ebooks in your browser with Readest: free, no install, ' +
-  'with highlights, notes and read aloud. Syncs with the Readest apps.';
+const title = openRead
+  ? 'OpenRead — Self-hosted eBook Reader'
+  : 'Readest Web — Free Online EPUB Reader';
+const description = openRead
+  ? 'Read EPUB and PDF in OpenRead, with local notes, read aloud and optional Cloudflare R2 sync.'
+  : 'Read EPUB, PDF and other ebooks in your browser with Readest: free, no install, ' +
+    'with highlights, notes and read aloud. Syncs with the Readest apps.';
 const previewImage = 'https://cdn.readest.com/images/open_graph_preview_read_now.png';
 
 export const metadata: Metadata = {
-  metadataBase: new URL(url),
+  ...(!openRead ? { metadataBase: new URL(url) } : {}),
+  applicationName: appName,
   title: {
     default: title,
-    template: '%s | Readest',
+    template: `%s | ${appName}`,
   },
   description,
   generator: 'Next.js',
-  manifest: '/manifest.json',
-  keywords: ['epub', 'pdf', 'ebook', 'reader', 'readest', 'pwa'],
+  manifest: openRead ? '/openread.webmanifest' : '/manifest.json',
+  keywords: ['epub', 'pdf', 'ebook', 'reader', appName.toLowerCase(), 'pwa'],
   authors: [
     {
       name: 'readest',
@@ -39,26 +45,25 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: 'Readest',
+    title: appName,
     statusBarStyle: 'default',
   },
   openGraph: {
     type: 'website',
-    url,
+    ...(!openRead ? { url } : {}),
     title,
     description,
-    images: [previewImage],
+    ...(!openRead ? { images: [previewImage] } : {}),
   },
   twitter: {
     card: 'summary_large_image',
     title,
     description,
-    images: [previewImage],
+    ...(!openRead ? { images: [previewImage] } : {}),
   },
   other: {
     'apple-mobile-web-app-capable': 'yes',
-    'twitter:domain': 'web.readest.com',
-    'twitter:url': url,
+    ...(!openRead ? { 'twitter:domain': 'web.readest.com', 'twitter:url': url } : {}),
   },
 };
 

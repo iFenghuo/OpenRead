@@ -2,16 +2,23 @@ import { createClient } from '@supabase/supabase-js';
 import { getRuntimeConfig } from '@/services/runtimeConfig';
 import { withAuthRequestTimeout } from './authRequestTimeout';
 
-const supabaseUrl =
-  getRuntimeConfig()?.supabaseUrl ||
-  process.env['SUPABASE_URL'] ||
-  process.env['NEXT_PUBLIC_SUPABASE_URL'] ||
-  atob(process.env['NEXT_PUBLIC_DEFAULT_SUPABASE_URL_BASE64']!);
-const supabaseAnonKey =
-  getRuntimeConfig()?.supabaseAnonKey ||
-  process.env['SUPABASE_ANON_KEY'] ||
-  process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY'] ||
-  atob(process.env['NEXT_PUBLIC_DEFAULT_SUPABASE_KEY_BASE64']!);
+const accountDisabled = process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1';
+const noAccountFetch: typeof fetch = async () => {
+  throw new Error('Readest accounts are disabled in OpenRead');
+};
+
+const supabaseUrl = accountDisabled
+  ? 'https://disabled.invalid'
+  : getRuntimeConfig()?.supabaseUrl ||
+    process.env['SUPABASE_URL'] ||
+    process.env['NEXT_PUBLIC_SUPABASE_URL'] ||
+    atob(process.env['NEXT_PUBLIC_DEFAULT_SUPABASE_URL_BASE64']!);
+const supabaseAnonKey = accountDisabled
+  ? 'offline'
+  : getRuntimeConfig()?.supabaseAnonKey ||
+    process.env['SUPABASE_ANON_KEY'] ||
+    process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY'] ||
+    atob(process.env['NEXT_PUBLIC_DEFAULT_SUPABASE_KEY_BASE64']!);
 
 // supabase-js persists the session under a key derived from the URL's first
 // host label. Readest Cloud keeps the key from its original host so moving the
@@ -55,12 +62,18 @@ const proxyAuthFetch: typeof fetch = async (input, init) => {
 export const supabase = createClient(
   supabaseUrl,
   supabaseAnonKey,
-  READEST_CLOUD_HOSTS.includes(new URL(supabaseUrl).hostname)
-    ? { auth: { storageKey: 'sb-readest-auth-token' }, global: { fetch: proxyAuthFetch } }
-    : { global: { fetch: authFetch } },
+  accountDisabled
+    ? {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        global: { fetch: noAccountFetch },
+      }
+    : READEST_CLOUD_HOSTS.includes(new URL(supabaseUrl).hostname)
+      ? { auth: { storageKey: 'sb-readest-auth-token' }, global: { fetch: proxyAuthFetch } }
+      : { global: { fetch: authFetch } },
 );
 
 export const createSupabaseClient = (accessToken?: string) => {
+  if (accountDisabled) return supabase;
   return createClient(supabaseUrl, supabaseAnonKey, {
     global: {
       headers: accessToken
@@ -73,6 +86,7 @@ export const createSupabaseClient = (accessToken?: string) => {
 };
 
 export const createSupabaseAdminClient = () => {
+  if (accountDisabled) return supabase;
   const supabaseAdminKey = process.env['SUPABASE_ADMIN_KEY'] || '';
   return createClient(supabaseUrl, supabaseAdminKey, {
     auth: {

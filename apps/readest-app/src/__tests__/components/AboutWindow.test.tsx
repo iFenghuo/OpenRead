@@ -116,6 +116,18 @@ describe('AboutWindow version label', () => {
     cleanup();
   });
 
+  it('identifies the Cloudflare fork and hides the update action only in that build', async () => {
+    vi.stubEnv('NEXT_PUBLIC_OPENREAD_WORKERS', '1');
+    try {
+      await openDialog();
+      expect(screen.getByRole('heading', { name: 'OpenRead' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Check Update' })).toBeNull();
+      expect(screen.getByText('readest/readest')).toBeTruthy();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('copies the version and webview info when clicked', async () => {
     const label = await openDialog();
 

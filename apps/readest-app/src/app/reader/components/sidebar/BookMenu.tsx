@@ -385,8 +385,15 @@ const BookMenu: React.FC<BookMenuProps> = ({
       )}
       <MenuItem label={_('Reload Page')} shortcut='Shift+R' onClick={handleReloadPage} />
       <hr aria-hidden='true' className='border-base-200 my-1' />
-      {isWebAppPlatform() && <MenuItem label={_('Download Readest')} onClick={downloadReadest} />}
-      <MenuItem label={_('About Readest')} onClick={showAboutReadest} />
+      {isWebAppPlatform() && process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] !== '1' && (
+        <MenuItem label={_('Download Readest')} onClick={downloadReadest} />
+      )}
+      <MenuItem
+        label={
+          process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' ? _('About') : _('About Readest')
+        }
+        onClick={showAboutReadest}
+      />
     </Menu>
   );
 };

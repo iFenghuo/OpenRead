@@ -23,6 +23,7 @@ let initialized = false;
  */
 export const initPostHog = () => {
   if (
+    process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' ||
     initialized ||
     typeof window === 'undefined' ||
     process.env['NODE_ENV'] !== 'production' ||

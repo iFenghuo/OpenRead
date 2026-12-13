@@ -5,6 +5,9 @@ import Providers from '@/components/Providers';
 
 import '../styles/globals.css';
 
+const openRead = process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1';
+const appName = openRead ? 'OpenRead' : 'Readest';
+
 function MyApp({ Component, pageProps }: AppProps) {
   return (
     <>
@@ -18,18 +21,22 @@ function MyApp({ Component, pageProps }: AppProps) {
           name='viewport'
           content='minimum-scale=1, initial-scale=1, width=device-width, shrink-to-fit=no, user-scalable=no, viewport-fit=cover'
         />
-        <meta name='application-name' content='Readest' />
+        <meta name='application-name' content={appName} />
         <meta name='apple-mobile-web-app-capable' content='yes' />
         <meta name='apple-mobile-web-app-status-bar-style' content='default' />
-        <meta name='apple-mobile-web-app-title' content='Readest' />
+        <meta name='apple-mobile-web-app-title' content={appName} />
         <meta
           name='description'
-          content='Readest is an open-source eBook reader supporting EPUB, PDF, and sync across devices.'
+          content={
+            openRead
+              ? 'OpenRead is a self-hosted ebook reader for Cloudflare Workers.'
+              : 'Readest is an open-source eBook reader supporting EPUB, PDF, and sync across devices.'
+          }
         />
         <meta name='format-detection' content='telephone=no' />
         <meta name='mobile-web-app-capable' content='yes' />
         <meta name='theme-color' content='white' />
-        <link rel='manifest' href='/manifest.json' />
+        <link rel='manifest' href={openRead ? '/openread.webmanifest' : '/manifest.json'} />
       </Head>
       <EnvProvider>
         <Providers>

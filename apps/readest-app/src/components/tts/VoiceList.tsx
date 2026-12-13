@@ -90,7 +90,13 @@ const VoiceList: React.FC<VoiceListProps> = ({
     (!needle ||
       `${nameOf(voice)} ${getVoiceLanguageName(voice.lang)}`.toLowerCase().includes(needle));
   const shown = groups
-    .map((group) => ({ group, voices: group.voices.filter(matches) }))
+    .map((group) => ({
+      group,
+      voices: group.voices.filter(
+        (voice) =>
+          matches(voice) && (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] !== '1' || !voice.tier),
+      ),
+    }))
     .filter(({ voices }) => voices.length > 0);
   // With one engine picked, the groups are that engine's alone, and so are
   // its favorites.

@@ -3,7 +3,7 @@
 
 [在 Cloudflare 部署已有 fork](https://dash.cloudflare.com/?to=/:account/workers-and-pages)
 
-这是面向个人书库的 Cloudflare Web/PWA 构建。先在 GitHub Fork 本仓库一次，再从上面的 Cloudflare 入口导入你自己的 fork，不会额外创建 GitHub 仓库。Worker 只关联所选 fork；上游更新先同步到 fork，生产分支更新后 Cloudflare 才重新部署。用同一组凭证的设备共享数据，请保留独立备份。
+这是面向个人书库的 Cloudflare Web/PWA 构建。先在 GitHub Fork 本仓库一次，再从上面的 Cloudflare 入口导入你自己的 fork，不会额外创建 GitHub 仓库。Worker 只关联所选 fork；上游更新先同步到 fork，生产分支更新后 Cloudflare 才重新部署。此版本不使用 Readest 账号或后端；本地功能和自带服务配置不要求会员。用同一组 WebDAV 凭证的设备共享数据，请保留独立备份。
 
 1. 开通 R2，创建或复用私有桶 `openreadest-sync`。在 Workers 和 Pages 选择「创建应用程序 → 从 GitHub 导入现有仓库」，选自己的 fork 和生产分支（通常是 `main`）。默认 Worker 名称为 `openread-1`，与根目录 `wrangler.toml` 一致。
 2. 根目录用 `/`，构建命令留空，部署命令用 `npx wrangler deploy`，构建变量设置 `SKIP_DEPENDENCY_INSTALL=true`，让仓库配置先拉取 Git 子模块，再用 pnpm 构建静态页面。使用 Node.js 24、pnpm 11.1.1。部署后确认 `BUCKET` 绑定到 R2，`ASSETS` 绑定到静态资源。
