@@ -1,3 +1,4 @@
+import { getLocalBookFilename as getOpenReadCachePath } from '@/utils/book';
 import { SystemSettings } from '@/types/settings';
 import { applySyncBooksAutoEnable } from '@/services/sync/cloudSyncProvider';
 import {
@@ -637,6 +638,25 @@ export abstract class BaseAppService implements AppService {
   }
 
   async loadBookContent(book: Book): Promise<BookContent> {
+    if (
+      process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' &&
+      book.uploadedAt &&
+      !isAbsEbook(book)
+    ) {
+      if (await BookSvc.isBookAvailable(this.fs, book).catch(() => false)) {
+        try {
+          return await BookSvc.loadBookContent(this.fs, book);
+        } catch {
+          // A broken or unavailable browser cache must not hide the R2 copy.
+        }
+      }
+      const { openOpenReadBook } = await import('@/services/sync/file/openreadCloudLibrary');
+      const file = await openOpenReadBook(book);
+      void this.fs.writeFile(getOpenReadCachePath(book), 'Books', file).catch(() => {
+        // Offline caching is optional; the reader already has the bytes.
+      });
+      return { book, file };
+    }
     if (isAbsEbook(book)) {
       const parsed = parseAbsFilePath(book.filePath);
       if (parsed) {

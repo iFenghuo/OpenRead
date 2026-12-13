@@ -141,6 +141,23 @@ describe('importBook BookDoc lifecycle', () => {
     expect(mockDestroy).toHaveBeenCalledTimes(1);
   });
 
+  it('publishes an OpenRead file even when creating local storage would fail', async () => {
+    setupMockBookDoc();
+    const fs = service.getFs();
+    fs.createDir.mockRejectedValue(new Error('local quota'));
+    fs.writeFile.mockRejectedValue(new Error('local quota'));
+    const file = new File(['pdf bytes'], 'test.pdf', { type: 'application/pdf' });
+    const publish = vi.fn(async (book: Book) => ({ ...book, uploadedAt: 2 }));
+    const library: Book[] = [];
+    const result = await service.importBook(file, library, { publishBook: publish });
+    expect(publish).toHaveBeenCalledWith(expect.objectContaining({ hash: 'hash-abc' }), file, null);
+    expect(result?.uploadedAt).toBe(2);
+    expect(fs.createDir).not.toHaveBeenCalled();
+    expect(fs.writeFile).not.toHaveBeenCalled();
+    expect(library).toEqual([]);
+    expect(mockDestroy).toHaveBeenCalledTimes(1);
+  });
+
   it('uses the native metadata and cover path for an Android PDF file path', async () => {
     const bookDoc = setupMockBookDoc();
     mockTryNativeParsePdf.mockResolvedValue({

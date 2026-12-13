@@ -80,6 +80,8 @@ export interface BookLookupIndex {
  * that are bound by the AppService instance.
  */
 export interface ImportBookOptions {
+  /** Publish parsed bytes and metadata without requiring a durable local copy. */
+  publishBook?: (book: Book, file: File, cover: Blob | null) => Promise<Book>;
   /** Whether to copy the file into the Books directory. Defaults to true. */
   saveBook?: boolean;
   /** Whether to extract and save a cover image. Defaults to true. */

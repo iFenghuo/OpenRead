@@ -104,6 +104,9 @@ export interface SyncLibraryResult {
 }
 
 export interface SyncLibraryOptions {
+  /** R2 publishes books through the index, never by discovering uncommitted file uploads. */
+  indexedBooksOnly?: boolean;
+  includeRemoteBook?: (book: Book) => boolean;
   syncBooks: boolean;
   strategy?: SyncStrategy;
   /** Stable per-device id; written into every config envelope. */
@@ -712,6 +715,10 @@ export class FileSyncEngine {
       }
     }
 
+    if (remoteIndex && options.includeRemoteBook) {
+      remoteIndex.books = remoteIndex.books.filter(options.includeRemoteBook);
+    }
+
     // Terminal-failure latch: once any remote call fails with AUTH_FAILED the
     // session is gone for every subsequent call too. Stop scheduling work
     // instead of marching the whole library through identical failures, skip
@@ -1076,21 +1083,23 @@ export class FileSyncEngine {
       const remoteTombstones = new Set(
         (remoteIndex?.books ?? []).filter((rb) => rb.deletedAt).map((rb) => rb.hash),
       );
-      try {
-        const booksDirPath = `${buildBasePath(this.provider.rootPath)}/${SYNC_BOOKS_DIR}`;
-        const dirEntries = await this.provider.list(booksDirPath);
-        booksDirListed = true;
-        for (const entry of dirEntries) {
-          if (!entry.isDirectory) continue;
-          remoteHashDirs.add(entry.name);
-          if (!allBooksMap.has(entry.name) && !remoteTombstones.has(entry.name)) {
-            candidateHashes.add(entry.name);
+      if (!options.indexedBooksOnly) {
+        try {
+          const booksDirPath = `${buildBasePath(this.provider.rootPath)}/${SYNC_BOOKS_DIR}`;
+          const dirEntries = await this.provider.list(booksDirPath);
+          booksDirListed = true;
+          for (const entry of dirEntries) {
+            if (!entry.isDirectory) continue;
+            remoteHashDirs.add(entry.name);
+            if (!allBooksMap.has(entry.name) && !remoteTombstones.has(entry.name)) {
+              candidateHashes.add(entry.name);
+            }
           }
+        } catch (e) {
+          // 404 is normal if the user has never pushed anything yet.
+          noteAbort(e);
+          console.warn('file sync: failed to list books directory', e);
         }
-      } catch (e) {
-        // 404 is normal if the user has never pushed anything yet.
-        noteAbort(e);
-        console.warn('file sync: failed to list books directory', e);
       }
 
       // 3) For every candidate, look inside its hash directory to find the

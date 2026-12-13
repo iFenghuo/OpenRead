@@ -40,6 +40,9 @@ export const useMakeBookAvailable = ({
   return useCallback(
     async (book: Book) => {
       if (isAbsEbook(book)) return true;
+      // OpenRead's reader can load private Worker bytes without staging them in
+      // browser storage. Only explicit download actions require a local copy.
+      if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' && book.uploadedAt) return true;
       // A book with no cloud copy has nothing to fetch; the callers already
       // handle the case where such a book's local file is gone. `uploadedAt` is
       // not the whole story for a file backend: it is stamped by the sync engine,

@@ -66,16 +66,25 @@ export const hasAllowedExtension = (filename: string | undefined, extensions: st
   extensions.includes('*') || extensions.includes(getFileExtension(filename || ''));
 
 const selectFileWeb = (options: FileSelectorOptions): Promise<File[]> => {
-  return new Promise((resolve) => {
-    const fileInput = document.createElement('input');
-    fileInput.type = 'file';
-    fileInput.accept = options.accept || '*/*';
-    fileInput.multiple = options.multiple || false;
-    fileInput.click();
-
-    fileInput.onchange = () => {
-      resolve(Array.from(fileInput.files || []));
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = options.accept || '*/*';
+    input.multiple = options.multiple || false;
+    input.hidden = true;
+    const finish = (files: File[]) => {
+      input.remove();
+      resolve(files);
     };
+    input.addEventListener('change', () => finish(Array.from(input.files ?? [])), { once: true });
+    input.addEventListener('cancel', () => finish([]), { once: true });
+    document.body.append(input);
+    try {
+      input.click();
+    } catch (error) {
+      input.remove();
+      reject(error);
+    }
   });
 };
 

@@ -582,6 +582,7 @@ export async function importBook(
     inPlace = false,
     lookupIndex,
     osPlatform,
+    publishBook,
   } = options;
   // In-place is only meaningful for formats the reader can parse natively.
   // DOCX/RTF are converted to EPUB and must be persisted into Books/ — the
@@ -763,9 +764,11 @@ export async function importBook(
     }
 
     const hash = isPseStream ? md5(file as string) : (nativeHash ?? (await partialMD5(fileobj!)));
-    let existingBook = lookupIndex
-      ? lookupIndex.byHash.get(hash)
-      : books.find((b) => b.hash === hash);
+    let existingBook = publishBook
+      ? undefined
+      : lookupIndex
+        ? lookupIndex.byHash.get(hash)
+        : books.find((b) => b.hash === hash);
     const metaHash =
       isFilenameSalted(format) && existingBook?.metaHash
         ? existingBook.metaHash
@@ -796,7 +799,7 @@ export async function importBook(
     // Aggregate all books with same metaHash and format, deduplicating into one entry
     let bestConfigData: string | undefined;
     let mergeResult: BookMergeResult | undefined;
-    if (!transient && metaHash) {
+    if (!publishBook && !transient && metaHash) {
       if (!existingBook) {
         const metaKey = `${metaHash}:${format}`;
         let firstMatch = lookupIndex
@@ -865,6 +868,11 @@ export async function importBook(
         book.metadata.seriesIndex = parseSeriesPosition(series.position);
         if (series.total) book.metadata.seriesTotal = parseInt(series.total, 10);
       }
+    }
+    if (publishBook) {
+      if (!fileobj || transient) throw new Error('A book file is required for cloud import');
+      const cover = saveCover ? await getBookDocCover(loadedBook).catch(() => null) : null;
+      return await publishBook(book, fileobj, cover);
     }
     // update book metadata when reimporting the same book
     if (existingBook && metaHashMatch) {

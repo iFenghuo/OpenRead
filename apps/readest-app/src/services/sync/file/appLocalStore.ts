@@ -172,7 +172,13 @@ export const createAppLocalStore = ({
         existingIndex >= 0
           ? [...library.slice(0, existingIndex), book, ...library.slice(existingIndex + 1)]
           : [...library, book];
-      await appService.saveLibraryBooks(newLibrary);
+      try {
+        await appService.saveLibraryBooks(newLibrary);
+      } catch (error) {
+        if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] !== '1') throw error;
+        // This is a cache of an already committed cloud row.
+        console.warn('OpenRead shelf cache could not be saved', error);
+      }
       // Update the store last so subscribers re-render against a library that's
       // already persisted on disk.
       useLibraryStore.getState().setLibrary(newLibrary);

@@ -16,7 +16,7 @@ export const useDemoBooks = () => {
   const isLoading = useRef(false);
 
   useEffect(() => {
-    if (isLoading.current) return;
+    if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' || isLoading.current) return;
     isLoading.current = true;
 
     const userLang = getUserLang() as keyof typeof libraries;

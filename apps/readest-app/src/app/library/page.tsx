@@ -1,4 +1,5 @@
-'use client';
+import { isDemoBook } from '@/services/demoBooks';
+('use client');
 
 import BookshelvesDialog from './components/BookshelvesDialog';
 
@@ -61,6 +62,10 @@ import { useUICSS } from '@/hooks/useUICSS';
 import { useDemoBooks } from './hooks/useDemoBooks';
 import { useBooksSync } from './hooks/useBooksSync';
 import { useLibraryFileSync } from './hooks/useLibraryFileSync';
+import { createOpenReadR2Provider } from '@/services/sync/file/openreadR2Provider';
+import { createAppLocalStore } from '@/services/sync/file/appLocalStore';
+import { FileSyncEngine } from '@/services/sync/file/engine';
+import { publishOpenReadBook } from '@/services/sync/file/openreadCloudLibrary';
 import { useBookTransferActions } from './hooks/useBookTransferActions';
 import { useAbsOfflineDownload } from './hooks/useAbsOfflineDownload';
 import { useAutoImportFolders } from './hooks/useAutoImportFolders';
@@ -814,6 +819,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
       // Reuse the library from the store when we return from the reader
       let library = hasCachedLibrary ? libraryBooks : await appService.loadLibraryBooks();
+      if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' && library.some(isDemoBook)) {
+        library = library.filter((book) => !isDemoBook(book));
+      }
       try {
         library = await recoverBookshelfGroupChanges(envConfig, library);
       } catch (error) {
@@ -1094,6 +1102,14 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         // `externalLibraryFolders` and incorrectly fall back to copy
         // mode. Pulling the latest snapshot from zustand fixes this.
         const liveSettings = useSettingsStore.getState().settings;
+        const provider =
+          process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' ? createOpenReadR2Provider() : null;
+        const engine = provider
+          ? new FileSyncEngine(
+              provider,
+              createAppLocalStore({ appService, settings: liveSettings, envConfig }),
+            )
+          : null;
         const book = await ingestFile(
           {
             file,
@@ -1102,7 +1118,17 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             groupId: resolvedGroupId,
             groupName: resolvedGroupName,
           },
-          { appService, settings: liveSettings, isLoggedIn: !!user, appBooksPrefix },
+          {
+            appService,
+            settings: liveSettings,
+            isLoggedIn: !!user,
+            appBooksPrefix,
+            ...(provider &&
+              engine && {
+                publishBook: (book, file, cover) =>
+                  publishOpenReadBook(provider, engine, book, file, cover),
+              }),
+          },
         );
         if (!book) return null;
         successfulImports.push(book.title);
@@ -1128,7 +1154,13 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     const checkpoint = createThrottledCheckpoint(async () => {
       const currentLibrary = useLibraryStore.getState().library;
       const currentAppService = await envConfig.getAppService();
-      await currentAppService.saveLibraryBooks(currentLibrary);
+      try {
+        await currentAppService.saveLibraryBooks(currentLibrary);
+      } catch (error) {
+        if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] !== '1') throw error;
+        // The Worker committed each imported row before it reached this checkpoint.
+        console.warn('OpenRead shelf cache could not be saved', error);
+      }
     }, IMPORT_CHECKPOINT_INTERVAL_MS);
 
     // A true worker pool (not the old barrier batches of 4): a slow file no

@@ -1,3 +1,4 @@
+import { isDemoBook } from '@/services/demoBooks';
 import { v4 as uuidv4 } from 'uuid';
 import { formatSyncFailure } from './syncResult';
 
@@ -129,22 +130,30 @@ const syncOneBackend = async (
       : ps?.strategy === 'prompt'
         ? 'silent'
         : (ps?.strategy ?? 'silent');
-  const result = await engine.syncLibrary(useLibraryStore.getState().library, {
-    strategy,
-    syncBooks: kind === 'openreadR2' || (ps?.syncBooks ?? false),
-    fullSync: false,
-    concurrency: 6,
-    deviceId,
-    onProgress: ({ index, total, action }) => {
-      const label = action === 'downloading' ? _('Downloading') : _('Uploading');
-      useFileSyncStore
-        .getState()
-        .updateProgress(
-          kind,
-          _('{{action}} {{n}} / {{total}}', { action: label, n: index + 1, total }),
-        );
+  const library = useLibraryStore.getState().library;
+  const result = await engine.syncLibrary(
+    kind === 'openreadR2' ? library.filter((b) => !isDemoBook(b)) : library,
+    {
+      strategy,
+      syncBooks: kind === 'openreadR2' || (ps?.syncBooks ?? false),
+      ...(kind === 'openreadR2' && {
+        indexedBooksOnly: true,
+        includeRemoteBook: (book: Book) => !isDemoBook(book),
+      }),
+      fullSync: false,
+      concurrency: 6,
+      deviceId,
+      onProgress: ({ index, total, action }) => {
+        const label = action === 'downloading' ? _('Downloading') : _('Uploading');
+        useFileSyncStore
+          .getState()
+          .updateProgress(
+            kind,
+            _('{{action}} {{n}} / {{total}}', { action: label, n: index + 1, total }),
+          );
+      },
     },
-  });
+  );
 
   recordLibraryPass(kind, result);
   // Custom fonts ride the same pass (#7793); a font failure is not a library one.

@@ -1,0 +1,85 @@
+// @vitest-environment node
+import { afterEach, expect, test, vi } from 'vitest';
+import type { Book } from '@/types/book';
+import type { RemoteLibraryIndex } from '@/services/sync/file/wire';
+import { createOpenReadR2Provider } from '@/services/sync/file/openreadR2Provider';
+import { openOpenReadBook, publishOpenReadBook } from '@/services/sync/file/openreadCloudLibrary';
+
+const book: Book = {
+  hash: 'h1',
+  format: 'EPUB',
+  title: 'Test',
+  sourceTitle: 'Test',
+  author: 'Reader',
+  createdAt: 1,
+  updatedAt: 1,
+};
+const file = new File(['contents'], 'source.epub', { type: 'application/epub+zip' });
+
+function writer(initial: RemoteLibraryIndex | null = null) {
+  let current = initial;
+  return {
+    pullLibraryIndex: vi.fn(async () => current),
+    pushLibraryIndex: vi.fn(async (next: RemoteLibraryIndex) => {
+      current = next;
+    }),
+  };
+}
+afterEach(() => vi.unstubAllGlobals());
+
+test('uploads the original File before publishing one cloud shelf row without a local download claim', async () => {
+  const shelf = writer();
+  const fetcher = vi.fn(async (_path: string, init: RequestInit) => {
+    expect(shelf.pushLibraryIndex).not.toHaveBeenCalled();
+    if (init.method === 'HEAD') return new Response(null, { status: 404 });
+    expect(init.body).toBe(file);
+    return new Response(null, { status: 201 });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const result = await publishOpenReadBook(createOpenReadR2Provider(), shelf, book, file, null);
+  expect(result.downloadedAt).toBeNull();
+  expect(result.uploadedAt).toBeGreaterThan(0);
+  expect(shelf.pushLibraryIndex).toHaveBeenCalledWith(
+    expect.objectContaining({
+      books: [expect.objectContaining({ hash: 'h1' })],
+      uploadedHashes: ['h1'],
+    }),
+  );
+});
+
+test('does not publish a failed upload, and reuses the committed binary on retry', async () => {
+  const shelf = writer();
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(
+      new Response(null, { status: 200, headers: { 'Content-Length': String(file.size) } }),
+    );
+  vi.stubGlobal('fetch', fetcher);
+  const provider = createOpenReadR2Provider();
+  await expect(publishOpenReadBook(provider, shelf, book, file, null)).rejects.toMatchObject({
+    status: 503,
+  });
+  expect(shelf.pushLibraryIndex).not.toHaveBeenCalled();
+  await expect(publishOpenReadBook(provider, shelf, book, file, null)).resolves.toMatchObject({
+    hash: 'h1',
+  });
+  expect(shelf.pushLibraryIndex).toHaveBeenCalledTimes(1);
+  expect(fetcher.mock.calls.filter(([, init]) => init.method === 'PUT')).toHaveLength(1);
+});
+
+test('opens directly from the Worker when an older object has a different title', async () => {
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(
+      Response.json([{ path: '/Readest/books/h1/Original.epub', isDirectory: false }]),
+    )
+    .mockResolvedValueOnce(
+      new Response('remote bytes', { headers: { 'Content-Type': 'application/epub+zip' } }),
+    );
+  vi.stubGlobal('fetch', fetcher);
+  expect(await (await openOpenReadBook(book)).text()).toBe('remote bytes');
+  expect(fetcher.mock.calls[2]?.[0]).toBe('/api/openread/files/Readest/books/h1/Original.epub');
+});

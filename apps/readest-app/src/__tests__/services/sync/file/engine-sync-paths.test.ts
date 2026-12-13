@@ -1208,3 +1208,26 @@ describe('FileSyncEngine — ensureDir session cache', () => {
     });
   });
 });
+
+test('R2 must not discover an uncommitted upload or restore filtered sample rows', async () => {
+  const list = vi.fn(async () => [
+    { name: 'orphan', path: '/Readest/books/orphan', isDirectory: true },
+  ]);
+  const addBookToLibrary = vi.fn(async () => {});
+  const sample = makeBook('sample');
+  const provider = fakeProvider({
+    list,
+    readText: async (path) =>
+      path.endsWith('library.json')
+        ? JSON.stringify({ schemaVersion: 1, books: [sample], updatedAt: 1 })
+        : null,
+  });
+  await new FileSyncEngine(provider, fakeStore({ addBookToLibrary })).syncLibrary([], {
+    syncBooks: true,
+    deviceId: 'test-device',
+    indexedBooksOnly: true,
+    includeRemoteBook: (book) => book.hash !== 'sample',
+  });
+  expect(list).not.toHaveBeenCalled();
+  expect(addBookToLibrary).not.toHaveBeenCalled();
+});

@@ -375,8 +375,15 @@ const listOpfsFiles = async (dir: FileSystemDirectoryHandle, prefix = ''): Promi
   return items;
 };
 
+// A cover or a reading position must not depend on OPFS being writable.
+const isOpenReadSidecar = (fp: string) =>
+  process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' &&
+  isBooksPath(fp) &&
+  /\/(?:config\.json|nav\.json|cover\.png)$/.test(fp);
+
 const writeWebFile = async (path: string, base: BaseDir, content: string | ArrayBuffer | File) => {
   const { fp } = resolvePath(path, base);
+  if (isOpenReadSidecar(fp)) return indexedDBFileSystem.writeFile(path, base, content);
   const root = await getBooksOpfsRoot(fp);
   const { segments, name } = splitPath(fp);
   if (!root || !name) return indexedDBFileSystem.writeFile(path, base, content);
@@ -421,7 +428,11 @@ const requestPersistence = async () => {
 const webFileSystem: FileSystem = {
   ...indexedDBFileSystem,
   async openFile(path: string, base: BaseDir, filename?: string, fetcher?: typeof fetch) {
-    const entry = isValidURL(path) ? null : await getOpfsEntry(this.resolvePath(path, base).fp);
+    const fp = this.resolvePath(path, base).fp;
+    if (isOpenReadSidecar(fp) && (await indexedDBFileSystem.exists(path, base))) {
+      return indexedDBFileSystem.openFile.call(this, path, base, filename, fetcher);
+    }
+    const entry = isValidURL(path) ? null : await getOpfsEntry(fp);
     if (entry?.kind === 'file') {
       // Backed by the file on disk: a large book is never read into memory whole.
       const file = await entry.getFile();
@@ -433,7 +444,11 @@ const webFileSystem: FileSystem = {
     await this.writeFile(dstPath, dstBase, await this.openFile(srcPath, srcBase));
   },
   async readFile(path: string, base: BaseDir, mode: 'text' | 'binary') {
-    const entry = await getOpfsEntry(this.resolvePath(path, base).fp);
+    const fp = this.resolvePath(path, base).fp;
+    if (isOpenReadSidecar(fp) && (await indexedDBFileSystem.exists(path, base))) {
+      return indexedDBFileSystem.readFile(path, base, mode);
+    }
+    const entry = await getOpfsEntry(fp);
     if (entry?.kind === 'file') {
       const file = await entry.getFile();
       return mode === 'text' ? file.text() : file.arrayBuffer();
@@ -457,6 +472,9 @@ const webFileSystem: FileSystem = {
   },
   async createDir(path: string, base: BaseDir, recursive?: boolean) {
     const { fp } = this.resolvePath(path, base);
+    if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1') {
+      return indexedDBFileSystem.createDir(path, base, recursive);
+    }
     const root = await getBooksOpfsRoot(fp);
     if (!root) return indexedDBFileSystem.createDir(path, base, recursive);
     await getOpfsDir(root, fp.split('/').filter(Boolean), true);

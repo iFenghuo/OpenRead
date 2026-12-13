@@ -31,11 +31,21 @@ async function request(path: string, init: RequestInit = {}, allowMissing = fals
 }
 
 type VersionedProvider = FileSyncProvider &
-  Required<Pick<FileSyncProvider, 'readVersionedText' | 'writeVersionedText'>>;
+  Required<Pick<FileSyncProvider, 'readVersionedText' | 'writeVersionedText'>> & {
+    writeBlob(path: string, body: Blob, contentType?: string): Promise<void>;
+    readBlob(path: string): Promise<Blob | null>;
+  };
 
 export function createOpenReadR2Provider(): VersionedProvider {
   return {
     rootPath: '/',
+    async writeBlob(path, body, contentType) {
+      await request(path, { method: 'PUT', body, headers: headersFor(contentType) });
+    },
+    async readBlob(path) {
+      const response = await request(path, {}, true);
+      return response.ok ? response.blob() : null;
+    },
     async readText(path) {
       const response = await request(path, {}, true);
       return response.ok ? response.text() : null;
