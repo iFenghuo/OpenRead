@@ -156,8 +156,9 @@ describe('useFileSync data flow', () => {
     h.pushBookConfig.mockClear().mockResolvedValue(undefined);
     window.dispatchEvent(new Event('online'));
     await waitFor(() => expect(h.pushBookConfig).toHaveBeenCalled(), { timeout: 6500 });
-    await waitFor(() => expect(readFlowState().totals['openreadR2:push:progress']?.lastSuccessAt)
-      .toBeGreaterThan(0));
+    await waitFor(() =>
+      expect(readFlowState().totals['openreadR2:push:progress']?.lastSuccessAt).toBeGreaterThan(0),
+    );
   }, 10000);
 
   test('records a failed push', async () => {

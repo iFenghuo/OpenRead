@@ -35,7 +35,9 @@ async function transact<T>(
       tx.oncomplete = () => resolve(value);
       tx.onabort = () => reject(tx.error);
       tx.onerror = () => reject(tx.error);
-      work(tx.objectStore('books'), (next) => { value = next; });
+      work(tx.objectStore('books'), (next) => {
+        value = next;
+      });
     });
   } finally {
     db.close();
@@ -72,11 +74,19 @@ export async function publishPendingOpenReadImport(
   cover: Blob | null,
   publish: Publish,
 ): Promise<Book> {
-  const pending: PendingImport = { hash: book.hash, revision: crypto.randomUUID(), book, file, cover };
+  const pending: PendingImport = {
+    hash: book.hash,
+    revision: crypto.randomUUID(),
+    book,
+    file,
+    cover,
+  };
   begin(book.hash);
   try {
     try {
-      await transact<void>('readwrite', (store) => { store.put(pending); });
+      await transact<void>('readwrite', (store) => {
+        store.put(pending);
+      });
     } catch {
       // Private browsing/quota can prevent journaling; online R2 imports still work.
       return await publish(book, file, cover);

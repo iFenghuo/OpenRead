@@ -40,14 +40,16 @@ test('distinguishes an empty library from authorization and precondition failure
   expect(fetchMock.mock.calls[2]?.[1].headers.get('If-Match')).toBe('"x"');
 });
 
-
 test('uses the R2 write version when the edge weakens the HTTP ETag', async () => {
   const path = '/Readest/library.json';
   const version = '"0123456789abcdef0123456789abcdef"';
-  const fetchMock = vi.fn()
-    .mockResolvedValueOnce(new Response('{}', {
-      headers: { ETag: `W/${version}`, 'X-OpenRead-Object-Version': version },
-    }))
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(
+      new Response('{}', {
+        headers: { ETag: `W/${version}`, 'X-OpenRead-Object-Version': version },
+      }),
+    )
     .mockResolvedValueOnce(new Response(null, { status: 201 }));
   vi.stubGlobal('fetch', fetchMock);
   const provider = createOpenReadR2Provider();

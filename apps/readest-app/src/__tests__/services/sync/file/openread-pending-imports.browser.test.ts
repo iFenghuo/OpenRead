@@ -20,7 +20,9 @@ test('recovers selected bytes from IndexedDB and clears them only after R2 commi
   const book = makeBook();
   const source = new File(['fixture bytes'], 'fixture.epub', { type: 'application/epub+zip' });
   const interrupted = vi.fn().mockRejectedValue(new FileSyncError('offline', 'NETWORK'));
-  await expect(publishPendingOpenReadImport(book, source, null, interrupted)).rejects.toThrow('offline');
+  await expect(publishPendingOpenReadImport(book, source, null, interrupted)).rejects.toThrow(
+    'offline',
+  );
 
   const finish = vi.fn(async (stored: Book, file: File) => {
     expect(stored?.hash).toBe(book.hash);
