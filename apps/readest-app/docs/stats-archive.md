@@ -15,7 +15,7 @@ compacts older rows into **immutable per-user JSON segments** in R2, listed in t
 
 | Piece | Where |
 |---|---|
-| Schema, RPCs | `docker/volumes/db/migrations/020_stat_archives.sql` |
+| Schema, RPCs | `database/migrations/020_stat_archives.sql` |
 | Shared helpers (env, guard, codec, page selection) | `src/libs/statsArchive.ts` |
 | Compaction job | `src/app/api/stats/compact/route.ts` (`POST /api/stats/compact`) |
 | Restore tool (rollback) | `src/app/api/stats/restore/route.ts` (`POST /api/stats/restore`) |
@@ -140,7 +140,7 @@ fires every 10 minutes and gets a 503. Prerequisites: `wrangler` logged in
 (`pnpm exec wrangler whoami`) and access to the database SQL editor (or `psql`).
 Run the shell commands from `apps/readest-app`.
 
-**1. Apply migrations 020 and 021.** Paste `docker/volumes/db/migrations/020_stat_archives.sql`
+**1. Apply migrations 020 and 021.** Paste `database/migrations/020_stat_archives.sql`
 and then `021_stat_archive_row_cap.sql` into the SQL editor and run them (additive and
 re-runnable: `IF NOT EXISTS`, `CREATE OR REPLACE`, `ON CONFLICT DO NOTHING`). 021 is
 required: it hardens the archive RPCs against PostgREST's 1000-row response cap

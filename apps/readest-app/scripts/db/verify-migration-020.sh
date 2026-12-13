@@ -12,7 +12,7 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../../.." && pwd)
-MIGRATIONS="$ROOT/docker/volumes/db/migrations"
+MIGRATIONS="$ROOT/database/migrations"
 PGBIN=${PGBIN:-}
 if [ -z "$PGBIN" ]; then
   for c in /opt/homebrew/opt/postgresql@15/bin /usr/local/opt/postgresql@15/bin /usr/lib/postgresql/15/bin; do

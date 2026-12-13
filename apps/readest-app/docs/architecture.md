@@ -146,9 +146,8 @@ dictionary plugin runtime.
 `/runtime-config.js` is a server route that emits
 `window.__READEST_RUNTIME_CONFIG = {...}` as a JavaScript file. It is loaded as
 a `<script>` tag from `app/layout.tsx` and `pages/_document.tsx`. This is what
-lets a single Docker image be rebranded with a different Supabase project, S3
-endpoint, or quota at deploy time without rebuilding — see commit
-`9ad43aa8` and the `docker/` directory.
+lets the upstream web server read its runtime settings without rebuilding.
+OpenRead's static Cloudflare build does not use this route.
 
 ## 3. Frontend architecture
 
@@ -580,14 +579,13 @@ flowchart LR
     Source["apps/readest-app (single source)"]
 
     subgraph BuildTargets
-        BWeb["next build<br/>+ @opennextjs/cloudflare<br/>(.env.web)"]
+        BWeb["build:openread<br/>static Web/PWA export"]
         BTauriDesk["next build → tauri build<br/>(.env.tauri)"]
         BTauriMob["next build → tauri android/ios build"]
     end
 
     subgraph DeployTargets
-        DCloudflare["Cloudflare Workers<br/>(web.readest.com)"]
-        DDocker["Docker image<br/>(ghcr.io/readest/readest)"]
+        DCloudflare["Cloudflare Workers<br/>and private R2"]
         DDesktop["dmg / nsis / appimage"]
         DMobile["aab / ipa"]
         DExt["browser extension package"]
@@ -598,18 +596,15 @@ flowchart LR
     Source --> BTauriMob
 
     BWeb --> DCloudflare
-    BWeb --> DDocker
     BTauriDesk --> DDesktop
     BTauriMob --> DMobile
     Source --> DExt
 ```
 
-The web target has two delivery modes: a Cloudflare Worker via OpenNext
-(`pnpm deploy`) and a self-hostable Docker image built and published from
-`.github/workflows/docker-image.yml` to GHCR and Docker Hub. The Docker image
-uses `docker/compose.yaml` (pull) plus `docker/compose.build.yaml` (build) and
-relies on the runtime-config mechanism described in section 5.4 so a single
-prebuilt image can be parameterized with `.env`.
+OpenRead's supported deployment is the Web/PWA static export served by a
+Cloudflare Worker with private R2. See the repository README for deployment.
+The PostgreSQL schema and migrations under `database/` are retained for
+upstream compatibility and tests; Workers does not use them.
 
 Tauri builds use `dotenv` to switch env files (`.env.tauri`,
 `.env.tauri.local`, `.env.apple-*.local`, `.env.ios-*.local`,

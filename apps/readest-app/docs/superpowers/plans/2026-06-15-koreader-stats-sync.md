@@ -772,7 +772,7 @@ Adds `/api/sync type=stats` and the Readest-app push/pull. Ships Readest↔Reade
 
 ## File structure (Phase 2)
 
-- Create `docker/volumes/db/migrations/014_add_reading_stats.sql` — `stat_books` + `stat_pages` tables + RLS.
+- Create `database/migrations/014_add_reading_stats.sql` — `stat_books` + `stat_pages` tables + RLS.
 - Modify `src/libs/sync.ts` — extend `SyncType`, `SyncData`, `SyncResult` with stats.
 - Modify `src/pages/api/sync.ts` — GET + POST `stats` branches (longer-duration-wins merge).
 - Modify `src/types/settings.ts` — add `'stats'` to `SyncCategory` + `SYNC_CATEGORIES`.
@@ -786,11 +786,11 @@ Adds `/api/sync type=stats` and the Readest-app push/pull. Ships Readest↔Reade
 ### Task 6: Supabase tables + RLS
 
 **Files:**
-- Create: `docker/volumes/db/migrations/014_add_reading_stats.sql`
+- Create: `database/migrations/014_add_reading_stats.sql`
 
 - [ ] **Step 1: Write the migration**
 
-Create `docker/volumes/db/migrations/014_add_reading_stats.sql` (RLS pattern mirrors `002_add_book_shares.sql`):
+Create `database/migrations/014_add_reading_stats.sql` (RLS pattern mirrors `002_add_book_shares.sql`):
 
 ```sql
 -- Migration 014: reading statistics sync (KOReader-compatible page events)
@@ -838,12 +838,12 @@ CREATE POLICY stat_pages_delete ON public.stat_pages FOR DELETE TO authenticated
 
 - [ ] **Step 2: Apply locally** (if the local Supabase stack is running)
 
-Run: `psql "$SUPABASE_DB_URL" -f docker/volumes/db/migrations/014_add_reading_stats.sql` (or whatever the repo's migration-apply step is — check `docker/` README). If no local stack, note that it applies on next stack bring-up.
+Run: `psql "$SUPABASE_DB_URL" -f database/migrations/014_add_reading_stats.sql` against a disposable local database. These migrations are not used by the OpenRead Workers deployment.
 
 - [ ] **Step 3: Commit**
 
 ```bash
-git add docker/volumes/db/migrations/014_add_reading_stats.sql
+git add database/migrations/014_add_reading_stats.sql
 git commit -m "feat(stats): add stat_books/stat_pages Supabase tables with RLS"
 ```
 

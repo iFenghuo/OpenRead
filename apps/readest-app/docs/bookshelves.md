@@ -144,7 +144,7 @@ page-turn buttons work here too; editing fields and open dialogs or menus keep t
 
 ## Persistence and rollout
 
-Apply `docker/volumes/db/migrations/023_replica_bookshelf.sql` **before deploying the web/API**, and
+Apply `database/migrations/023_replica_bookshelf.sql` **before deploying the web/API**, and
 deploy both **before releasing clients**. The API allowlist ships with the app, so a client can push
 this kind as soon as the API accepts it: without the migration the insert fails the database CHECK
 and the push returns 500. The migration expands the database allowlist without changing existing

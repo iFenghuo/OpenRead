@@ -11,7 +11,7 @@ import { KIND_ALLOWLIST } from '@/libs/replicaSchemas';
  * every insert.
  */
 
-const MIGRATIONS_DIR = resolve(process.cwd(), '../../docker/volumes/db/migrations');
+const MIGRATIONS_DIR = resolve(process.cwd(), '../../database/migrations');
 
 /** Kinds in the last migration that (re)defines the CHECK. */
 const migratedKinds = (): string[] => {

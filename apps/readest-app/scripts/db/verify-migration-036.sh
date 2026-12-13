@@ -2,17 +2,12 @@
 # Verify migration 036: a longer copy of a page event that carries no `ext`
 # keeps the stored one, through upsert_stat_pages and upsert_stat_pages_as,
 # against a throwaway local PostgreSQL 15. Same setup as
-# verify-migration-020.sh (PGBIN, Supabase-shaped stub). Without PostgreSQL 15
-# installed, run it in the Supabase image:
-#
-#   docker run --rm --user postgres --entrypoint bash -e PGBIN=/usr/bin \
-#     -v "$PWD":/repo:ro supabase/postgres:15.8.1.085 \
-#     /repo/apps/readest-app/scripts/db/verify-migration-036.sh
+# verify-migration-020.sh (PGBIN, Supabase-shaped stub). Set PGBIN for installations outside the default paths.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../../.." && pwd)
-MIGRATIONS="$ROOT/docker/volumes/db/migrations"
+MIGRATIONS="$ROOT/database/migrations"
 PGBIN=${PGBIN:-}
 if [ -z "$PGBIN" ]; then
   for c in /opt/homebrew/opt/postgresql@15/bin /usr/local/opt/postgresql@15/bin /usr/lib/postgresql/15/bin; do

@@ -1,17 +1,12 @@
 #!/usr/bin/env bash
 # Verify migration 038: deleting an account deletes its payments rows with it,
 # instead of failing for anyone who has bought something. Against a throwaway
-# local PostgreSQL 15, same setup as verify-migration-036.sh. Without
-# PostgreSQL 15 installed, run it in the Supabase image:
-#
-#   docker run --rm --user postgres --entrypoint bash -e PGBIN=/usr/bin \
-#     -v "$PWD":/repo:ro supabase/postgres:15.8.1.085 \
-#     /repo/apps/readest-app/scripts/db/verify-migration-038.sh
+# local PostgreSQL 15, same setup as verify-migration-036.sh. Set PGBIN for installations outside the default paths.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../../.." && pwd)
-MIGRATION="$ROOT/docker/volumes/db/migrations/038_payments_delete_with_account.sql"
+MIGRATION="$ROOT/database/migrations/038_payments_delete_with_account.sql"
 PGBIN=${PGBIN:-}
 if [ -z "$PGBIN" ]; then
   for c in /opt/homebrew/opt/postgresql@15/bin /usr/local/opt/postgresql@15/bin /usr/lib/postgresql/15/bin; do

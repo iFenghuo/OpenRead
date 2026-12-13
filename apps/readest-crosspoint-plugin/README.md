@@ -151,5 +151,5 @@ shared with KOReader and Readest, the routes in `apps/readest-app/src/app/api/cr
 (catalog, reading sessions, vocabulary, the KOSync-compatible progress routes and the
 clippings API under `api/v1/clippings`) and the `/link` page where codes are
 approved. Reader keys and pending sign-ins live in the tables from
-`docker/volumes/db/migrations/024_crosspoint_devices.sql`; a clipping is a
+`database/migrations/024_crosspoint_devices.sql`; a clipping is a
 `book_notes` row with the `crosspoint` anchor from `033_add_book_notes_crosspoint.sql`.

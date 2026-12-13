@@ -1,5 +1,5 @@
 // TypeScript mirrors of the Send to Readest tables in
-// docker/volumes/db/init/schema.sql.
+// database/init/schema.sql.
 
 export interface DBSendAddress {
   user_id: string;
