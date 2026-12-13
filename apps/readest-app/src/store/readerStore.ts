@@ -270,8 +270,19 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       const appService = await envConfig.getAppService();
       const { settings } = useSettingsStore.getState();
       const { getBookByHash, library } = useLibraryStore.getState();
-      const book = getBookByHash(id);
-      if (!book) {
+      let book = getBookByHash(id);
+      const openRead = process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1';
+      if (openRead && !book) {
+        const { readOpenReadShelfBook } = await import('@/services/sync/file/openreadCloudLibrary');
+        const remoteBook = await readOpenReadShelfBook(id);
+        // A concurrent shelf sync or deletion takes precedence over the lookup.
+        book = useLibraryStore.getState().getBookByHash(id);
+        if (!book && remoteBook) {
+          await useLibraryStore.getState().updateBooks(envConfig, [remoteBook]);
+          book = remoteBook;
+        }
+      }
+      if (!book || (openRead && book.deletedAt)) {
         console.error(
           `Book ${id} not found in library (size=${library.length}); likely the in-memory entry was dropped by a library reload.`,
         );

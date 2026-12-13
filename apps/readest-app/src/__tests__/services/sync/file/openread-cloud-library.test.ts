@@ -3,7 +3,11 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { Book } from '@/types/book';
 import type { RemoteLibraryIndex } from '@/services/sync/file/wire';
 import { createOpenReadR2Provider } from '@/services/sync/file/openreadR2Provider';
-import { openOpenReadBook, publishOpenReadBook } from '@/services/sync/file/openreadCloudLibrary';
+import {
+  openOpenReadBook,
+  publishOpenReadBook,
+  readOpenReadShelfBook,
+} from '@/services/sync/file/openreadCloudLibrary';
 
 const book: Book = {
   hash: 'h1',
@@ -100,4 +104,29 @@ test('keeps the selected file and retries an interrupted request when the OS sti
     publishOpenReadBook(createOpenReadR2Provider(), shelf, book, file, null),
   ).resolves.toMatchObject({ hash: 'h1' });
   expect(shelf.pushLibraryIndex).toHaveBeenCalledTimes(1);
+});
+
+test('resolves a cold reader link through the same-origin shelf without importing device-local fields', async () => {
+  const target = 'b'.repeat(32);
+  const fetcher = vi.fn(async () =>
+    Response.json({
+      schemaVersion: 1,
+      books: [
+        { ...book, hash: 'a'.repeat(32), deletedAt: 10 },
+        { ...book, hash: target, filePath: '/old/device.epub', downloadedAt: 12, uploadedAt: 15 },
+      ],
+    }),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  const resolved = await readOpenReadShelfBook(target);
+  expect(resolved).toMatchObject({ hash: target, uploadedAt: 15 });
+  expect(resolved).not.toHaveProperty('filePath');
+  expect(resolved).not.toHaveProperty('downloadedAt');
+  await expect(readOpenReadShelfBook('a'.repeat(32))).resolves.toBeUndefined();
+  await expect(readOpenReadShelfBook('invalid')).resolves.toBeUndefined();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher).toHaveBeenCalledWith(
+    '/api/openread/files/Readest/library.json',
+    expect.objectContaining({ credentials: 'same-origin' }),
+  );
 });

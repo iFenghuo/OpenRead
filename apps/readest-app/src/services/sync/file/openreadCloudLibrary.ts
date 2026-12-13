@@ -3,7 +3,13 @@ import { getLocalBookFilename } from '@/utils/book';
 import { partialMD5 } from '@/utils/md5';
 import { isDemoBook } from '@/services/demoBooks';
 import type { FileSyncEngine } from './engine';
-import { buildBookCoverPath, buildBookDirPath, buildBookFilePath } from './layout';
+import {
+  buildBookCoverPath,
+  buildBookDirPath,
+  buildBookFilePath,
+  buildLibraryPath,
+} from './layout';
+import { parseRemoteLibraryIndex, stripDeviceLocalFields } from './wire';
 import { createOpenReadR2Provider } from './openreadR2Provider';
 import { FileSyncError } from './provider';
 
@@ -95,6 +101,27 @@ export async function publishOpenReadBook(
       throw new FileSyncError('The uploaded book was not saved in the cloud shelf', 'CONFLICT');
     return committed;
   });
+}
+
+/** The initial reader URL can arrive before this browser has synced its shelf. */
+export async function readOpenReadShelfBook(
+  hash: string,
+  provider = createOpenReadR2Provider(),
+): Promise<Book | undefined> {
+  if (!/^[0-9a-f]{32}$/.test(hash)) return undefined;
+  const index = parseRemoteLibraryIndex(
+    await provider.readText(buildLibraryPath(provider.rootPath)),
+  );
+  if (!Array.isArray(index?.books)) return undefined;
+  const book = index.books.find(
+    (entry) =>
+      entry?.hash === hash &&
+      !entry.deletedAt &&
+      !isDemoBook(entry) &&
+      typeof entry.title === 'string' &&
+      typeof entry.format === 'string',
+  );
+  return book ? stripDeviceLocalFields(book) : undefined;
 }
 
 /** Read the remote bytes without first writing them to a browser filesystem. */
