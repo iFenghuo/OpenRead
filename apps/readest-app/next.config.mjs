@@ -14,7 +14,8 @@ if (isDev) {
   initOpenNextCloudflareForDev();
 }
 
-const exportOutput = appPlatform !== 'web' && !isDev;
+// [CF-FORK] Reuse the existing tsx-only export (excludes server routes).
+const exportOutput = !isDev;
 // Opt-in standalone output, set only by the Docker production build
 // (Dockerfile). Every other path keeps the original behavior: Tauri `export`,
 // local `build-web` (output undefined), dev, and the Cloudflare/OpenNext
@@ -32,7 +33,13 @@ const nextConfig = {
   // Emit browser source maps for the Tauri export build so Sentry can
   // symbolicate crashes. `scripts/upload-sourcemaps.mjs` uploads them after the
   // build and strips the .map files, so they never ship inside the app bundle.
-  productionBrowserSourceMaps: exportOutput,
+  // [CF-FORK] Static Assets directory indexes and public build defaults.
+  trailingSlash: true,
+  productionBrowserSourceMaps: false,
+  env: {
+    NEXT_PUBLIC_SUPABASE_URL: 'https://disabled.invalid',
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: 'offline',
+  },
   // Monorepo: trace from the repo root so workspace packages land in the
   // standalone tree. Only relevant to — and only set for — the Docker build.
   outputFileTracingRoot: standaloneOutput ? path.join(__dirname, '../../') : undefined,
@@ -184,6 +191,12 @@ const nextConfig = {
   },
 };
 
+// [CF-FORK] Static hosting has no Next routing server.
+if (exportOutput) {
+  delete nextConfig.rewrites;
+  delete nextConfig.headers;
+}
+
 const pwaDisabled = isDev || appPlatform !== 'web';
 
 const withPWA = pwaDisabled
@@ -201,7 +214,7 @@ const withPWA = pwaDisabled
           warnings: [],
         }),
       ],
-      cacheOnNavigation: true,
+      cacheOnNavigation: false, // [CF-FORK] Only cache explicit app routes.
       reloadOnOnline: true,
       disable: false,
       register: true,

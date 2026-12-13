@@ -22,6 +22,13 @@ const pageCacheKey = ({ origin, pathname }: URL) => `${origin}/${pathname.split(
 
 const PAGE_MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
 
+// [CF-FORK] Network only, including failed navigations. Skip Serwist entirely.
+self.addEventListener('fetch', (event) => {
+  if (/^\/(dav|logs)(\/|$)/.test(new URL(event.request.url).pathname)) {
+    event.stopImmediatePropagation();
+  }
+});
+
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   skipWaiting: true,

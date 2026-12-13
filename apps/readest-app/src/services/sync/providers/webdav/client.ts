@@ -189,7 +189,13 @@ const fetchWithTimeout = async (
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetchFn(url, { ...init, signal: controller.signal });
+    // [CF-FORK] Reserve keepalive for small metadata, never book uploads.
+    const keepalive =
+      !isTauriAppPlatform() &&
+      init.method === 'PUT' &&
+      typeof init.body === 'string' &&
+      new Blob([init.body]).size <= 60000;
+    return await fetchFn(url, { ...init, keepalive, signal: controller.signal });
   } catch (e) {
     if (controller.signal.aborted) throw new Error('Request timed out');
     throw e;

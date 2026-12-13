@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import React, { useEffect, useState } from 'react';
-import { PiUserCircle, PiUserCircleCheck, PiGear, PiChartBar, PiCardsThree } from 'react-icons/pi';
-import { PiSun, PiMoon } from 'react-icons/pi';
+import { PiUserCircleCheck, PiGear, PiChartBar, PiCardsThree } from 'react-icons/pi'; // [CF-FORK] No sign-in icon.
+import { PiSun, PiMoon } from 'react-icons/pi'; // [CF-FORK] No sign-in icon.
 import { TbSunMoon } from 'react-icons/tb';
 import { MdCloudSync, MdSync, MdSyncProblem, MdOutlineSensors } from 'react-icons/md';
 
@@ -24,7 +24,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useCloudSyncStatus } from '@/hooks/useCloudSyncStatus';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useTransferQueue } from '@/hooks/useTransferQueue';
-import { navigateToLogin, navigateToProfile } from '@/utils/nav';
+import { navigateToProfile } from '@/utils/nav'; // [CF-FORK] No login redirect.
 import { canToggleFullScreen, tauriHandleSetAlwaysOnTop, toggleFullScreen } from '@/utils/window';
 import { setAboutDialogVisible } from '@/components/AboutWindow';
 import { setMigrateDataDirDialogVisible } from '@/app/library/components/MigrateDataWindow';
@@ -116,10 +116,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
     setIsDropdownOpen?.(false);
   };
 
-  const handleUserLogin = () => {
-    navigateToLogin(router);
-    setIsDropdownOpen?.(false);
-  };
+  // [CF-FORK] No official login action.
 
   const handleUserProfile = () => {
     navigateToProfile(router);
@@ -363,9 +360,10 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
             <MenuItem label={_('Sync Settings')} onClick={handleSyncSettings} />
           </ul>
         </MenuItem>
-      ) : (
-        <MenuItem label={_('Sign In')} Icon={PiUserCircle} onClick={handleUserLogin}></MenuItem>
-      )}
+      ) : fileBackendCount > 0 ? (
+        // [CF-FORK] Signed-out users can refresh WebDAV directly.
+        <MenuItem label={syncStatus.label} Icon={MdSync} onClick={handleSyncLibrary} />
+      ) : null}
 
       <MenuItem
         label={_('Cloud File Transfers')}

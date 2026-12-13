@@ -40,7 +40,8 @@ export const getTranslators = (): TranslationProvider[] => {
     .getState()
     .getAvailableTranslators()
     .map(createCustomTranslator);
-  return [...availableTranslators, ...custom];
+  // [CF-FORK] Exclude account and Next proxy providers.
+  return [...availableTranslators.filter((t) => t.name === 'google'), ...custom];
 };
 
 export const getTranslator = (name: TranslatorName): TranslationProvider | undefined => {

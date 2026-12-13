@@ -354,7 +354,8 @@ const BookItem: React.FC<BookItemProps> = ({
                       className='show-cloud-button -m-2 p-2'
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => {
-                        if (!user) {
+                        // [CF-FORK] Local WebDAV credentials suffice.
+                        if (!user && !settings.webdav?.enabled) {
                           navigateToLogin(router);
                           return;
                         }
@@ -365,9 +366,11 @@ const BookItem: React.FC<BookItemProps> = ({
                         }
                       }}
                     >
-                      {!book.uploadedAt && isReadestCloudStorageActive(settings) && (
-                        <LiaCloudUploadAltSolid size={iconSize15} />
-                      )}
+                      {/* [CF-FORK] WebDAV upload action. */}
+                      {!book.uploadedAt &&
+                        (settings.webdav?.enabled || isReadestCloudStorageActive(settings)) && (
+                          <LiaCloudUploadAltSolid size={iconSize15} />
+                        )}
                       {book.uploadedAt && !book.downloadedAt && (
                         <LiaCloudDownloadAltSolid size={iconSize15} />
                       )}

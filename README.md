@@ -1,3 +1,20 @@
+<!-- [CF-FORK] Cloudflare deployment -->
+## OpenRead · Cloudflare Workers + R2
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/inkzer0/OpenRead)
+
+点击按钮进入 Cloudflare 部署向导。此版本面向个人书库，所有使用同一组凭证的设备共享数据。请保留本地备份。
+
+1. 开通 R2，创建私有桶 `openreadest-sync`，在 Worker 的绑定中确认 `BUCKET` 指向它。静态资源绑定 `ASSETS` 由根目录 `wrangler.toml` 配置。
+2. 使用仓库根目录和 Node.js 24、pnpm 11.1.1。部署命令为 `npx wrangler deploy`，Wrangler 会触发静态构建。若构建平台在拉取子模块前自动安装依赖，请设置构建变量 `SKIP_DEPENDENCY_INSTALL=true`。构建环境需保留 Git 子模块信息。
+3. 在 Worker 的 Settings → Variables and Secrets 添加运行时密钥 `WEBDAV_USER` 和 `WEBDAV_PASS`，保存并部署。用户名不要含冒号。不要把凭证填入公开构建变量。
+4. 在每台设备的设置 → 集成 → WebDAV 填写 `https://你的域名/dav` 和上述凭证。根路径用 `/`，启用书籍、进度和笔记同步，首次手动同步后再在其他设备拉取。
+5. 访问 `https://你的域名/logs` 查看最近 100 条诊断记录。日志可能包含书名、错误堆栈和设备信息，分享前请检查。公开上报入口建议配置限流。大文件受 Cloudflare 套餐上传限制，关掉应用前请等待同步完成。
+
+本地构建需先运行 `git submodule update --init packages/foliate-js packages/simplecc-wasm packages/js-mdict packages/qcms apps/readest-app/src-tauri/plugins/tauri-plugin-turso`，再运行 `pnpm install && pnpm --filter readest-app build`。下面保留上游文档。
+
+---
+
 <div align="center">
   <a href="https://readest.com?utm_source=github&utm_medium=referral&utm_campaign=readme" target="_blank">
     <img src="https://github.com/readest/readest/blob/main/apps/readest-app/src-tauri/icons/icon.png?raw=true" alt="Readest Logo" width="20%" />

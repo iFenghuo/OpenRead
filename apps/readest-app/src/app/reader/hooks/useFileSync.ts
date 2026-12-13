@@ -705,6 +705,22 @@ export const useFileSync = (bookKey: string) => {
     };
   }, [bookKey, debouncedPush]);
 
+  // [CF-FORK] Flush the current config before the browser freezes the page.
+  useEffect(() => {
+    const flush = () => {
+      if (dirtyRef.current) debouncedPush.flush();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flush);
+    };
+  }, [debouncedPush]);
+
   // Window blur ⇒ push pending changes. Window focus ⇒ pull (cooldown-gated).
   useWindowActiveChanged((isActive) => {
     if (!isReady) return;

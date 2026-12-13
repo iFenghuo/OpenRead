@@ -330,6 +330,7 @@ export class ReadestVoiceProvider implements SpeechProvider {
   // service is always on: the last list the server gave answers at once and
   // outlives any failed or slow request (offline, cold server).
   async #fetchVoices(): Promise<TTSVoice[]> {
+    if (process.env.NODE_ENV === 'production') return []; // [CF-FORK] No hosted voices.
     const token = await getAccessToken();
     const refreshed = this.#fetchCatalog(token);
     const catalog = readSavedCatalog() ?? (await refreshed) ?? [];

@@ -119,7 +119,8 @@ export const navigateToReader = (
   const ids = bookIds.join(BOOK_IDS_SEPARATOR);
   const navigate = (url: string) =>
     navOptions?.replace ? router.replace(url, navOptions) : router.push(url, navOptions);
-  if (isWebAppPlatform() && !isPWA()) {
+  // [CF-FORK] Static reader uses the existing PWA query route.
+  if (isWebAppPlatform() && !isPWA() && process.env.NODE_ENV === 'development') {
     navigate(`/reader/${ids}${queryParams ? `?${queryParams}` : ''}`);
   } else {
     const params = new URLSearchParams(queryParams || '');
