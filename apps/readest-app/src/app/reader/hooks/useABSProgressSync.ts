@@ -86,6 +86,7 @@ export const useABSProgressSync = (bookKey: string) => {
 
   /** The ABS client and item id for this book, or null when it isn't an ABS ebook. */
   const getTarget = useCallback(async () => {
+    if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1') return null;
     const book = getBookData(bookKey)?.book;
     if (!book || !isAbsEbook(book)) return null;
     const parsed = parseAbsFilePath(book.filePath);

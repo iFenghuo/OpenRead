@@ -1,6 +1,6 @@
 import { Fzf, FzfResultItem, byLengthAsc } from 'fzf';
 import { SettingsPanelType } from '@/components/settings/SettingsDialog';
-import { RiFontSize, RiDashboardLine, RiTranslate2, RiShareLine } from 'react-icons/ri';
+import { RiFontSize, RiDashboardLine, RiTranslate2 } from 'react-icons/ri';
 import { VscSymbolColor } from 'react-icons/vsc';
 import { LiaHandPointerSolid } from 'react-icons/lia';
 import { IoAccessibilityOutline } from 'react-icons/io5';
@@ -154,7 +154,6 @@ const panelIcons: Record<SettingsPanelType, IconType> = {
   TTS: PiSpeakerHigh,
   Language: RiTranslate2,
   AI: PiRobot,
-  Integrations: RiShareLine,
   Custom: IoAccessibilityOutline,
 };
 
@@ -827,7 +826,6 @@ const ID_PANELS: Record<string, SettingsPanelType> = {
   tts: 'TTS',
   language: 'Language',
   ai: 'AI',
-  integrations: 'Integrations',
   custom: 'Custom',
 };
 

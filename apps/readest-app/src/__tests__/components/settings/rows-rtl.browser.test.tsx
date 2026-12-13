@@ -37,7 +37,6 @@ vi.mock('@/app/opds/components/CatalogManager', () => ({ CatalogManager: () => n
 import '@/styles/globals.css';
 import UserInfo from '@/app/user/components/UserInfo';
 import Quota from '@/components/Quota';
-import IntegrationsPanel from '@/components/settings/IntegrationsPanel';
 import NumberInput from '@/components/settings/NumberInput';
 import NavigationRow from '@/components/settings/primitives/NavigationRow';
 
@@ -72,14 +71,6 @@ describe.each([
     await renderIn(dir, <NavigationRow title='Shortcuts' status='Saved' onClick={() => {}} />);
     expect(offset('Shortcuts')).toBeLessThan(1);
     expect(offset('Saved')).toBeLessThan(1);
-  });
-
-  it('puts every Integrations row label next to its icon', async () => {
-    await renderIn(dir, <IntegrationsPanel />);
-    // One of each kind of row: sync provider, sub-page, switch.
-    for (const label of ['WebDAV', 'KOReader', 'Show on Discord']) {
-      expect(offset(label), label).toBeLessThan(1);
-    }
   });
 
   it('puts a number next to its buttons', async () => {

@@ -713,17 +713,19 @@ export interface SystemSettings {
   /** Optional by design — see {@link ReadestCloudSettings}. Never defaulted. */
   readestCloud?: ReadestCloudSettings;
   webdav: WebDAVSettings;
-  openreadR2?: Pick<
-    WebDAVSettings,
-    | 'deviceId'
-    | 'lastSyncedAt'
-    | 'strategy'
-    | 'syncProgress'
-    | 'syncNotes'
-    | 'syncBooks'
-    | 'syncFonts'
-    | 'enabled'
-    | 'providerSelectedAt'
+  openreadR2?: Partial<
+    Pick<
+      WebDAVSettings,
+      | 'deviceId'
+      | 'lastSyncedAt'
+      | 'strategy'
+      | 'syncProgress'
+      | 'syncNotes'
+      | 'syncBooks'
+      | 'syncFonts'
+      | 'enabled'
+      | 'providerSelectedAt'
+    >
   >;
   googleDrive: GoogleDriveSettings;
   s3: S3Settings;

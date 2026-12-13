@@ -40,17 +40,46 @@ export const useLibraryFileSync = () => {
   const libraryLoaded = useLibraryStore((s) => s.libraryLoaded);
   const { userProfilePlan } = useQuotaStats();
 
-  const hasBackends = getActiveFileSyncBackends(settings, userProfilePlan ?? 'free').length > 0;
+  const activeBackends = getActiveFileSyncBackends(settings, userProfilePlan ?? 'free');
+  const hasBackends = activeBackends.length > 0;
+  const usesOpenReadR2 = activeBackends.includes('openreadR2');
 
   // Keep one stable debounced trigger that always calls the latest pass (via
   // ref), so it isn't recreated — and lost — on every settings change.
+  const inFlight = useRef<ReturnType<typeof runFileLibrarySyncPass> | null>(null);
   const passRef = useRef<() => void>(() => {});
-  passRef.current = () => void runFileLibrarySyncPass(envConfig, _);
+  passRef.current = () => {
+    if (!hasBackends || !libraryLoaded) return;
+    const pass = runFileLibrarySyncPass(envConfig, _);
+    inFlight.current = pass;
+    const finish = () => {
+      if (inFlight.current === pass) inFlight.current = null;
+    };
+    void pass.then(finish, finish);
+  };
   const debouncedSync = useMemo(() => debounce(() => passRef.current(), SYNC_DEBOUNCE_MS), []);
   // Leaving the screen inside the quiet window (opening a book right after an
   // import) runs the waiting pass now. Cancelling it kept a new book out of
   // library.json until the user next sat on this screen for 5 s (#7464).
   useEffect(() => () => debouncedSync.flush(), [debouncedSync]);
+
+  useEffect(() => {
+    if (!usesOpenReadR2 || !libraryLoaded) return;
+    let mounted = true;
+    const scheduleRetry = () => {
+      if (mounted) debouncedSync();
+    };
+    const onOnline = () => {
+      const current = inFlight.current;
+      if (current) void current.then(scheduleRetry, scheduleRetry);
+      else scheduleRetry();
+    };
+    window.addEventListener('online', onOnline);
+    return () => {
+      mounted = false;
+      window.removeEventListener('online', onOnline);
+    };
+  }, [usesOpenReadR2, libraryLoaded, debouncedSync]);
 
   // Library changes — import (adds a row), delete (sets deletedAt), book close
   // (bumps updatedAt) — all mutate `library`, so this single effect covers them

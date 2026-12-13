@@ -17,7 +17,7 @@ import type { Book } from '@/types/book';
  */
 
 const routing = vi.hoisted(() => ({
-  backends: [] as ('webdav' | 'gdrive' | 's3' | 'onedrive')[],
+  backends: [] as ('openreadR2' | 'webdav' | 'gdrive' | 's3' | 'onedrive')[],
 }));
 
 const runFileLibrarySyncPass = vi.hoisted(() =>
@@ -226,5 +226,49 @@ describe('useLibraryFileSync trigger (issue #5062 Task 8)', () => {
     // With stable memoized debounce, timer fires at 5000: 1 call.
     // With unstable per-render debounce, timer is rescheduled at time 5000: 0 calls.
     expect(runFileLibrarySyncPass).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('OpenRead R2 recovery', () => {
+  it('retries when connectivity returns without a local shelf change', async () => {
+    routing.backends = ['openreadR2'];
+    renderHook(() => useLibraryFileSync());
+    await act(async () => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(runFileLibrarySyncPass).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      window.dispatchEvent(new Event('online'));
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(runFileLibrarySyncPass).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for a running pass before retrying on reconnect', async () => {
+    routing.backends = ['openreadR2'];
+    let finish!: (value: null) => void;
+    runFileLibrarySyncPass.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    renderHook(() => useLibraryFileSync());
+    await act(async () => {
+      vi.advanceTimersByTime(5_000);
+    });
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(runFileLibrarySyncPass).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finish(null);
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(runFileLibrarySyncPass).toHaveBeenCalledTimes(2);
   });
 });

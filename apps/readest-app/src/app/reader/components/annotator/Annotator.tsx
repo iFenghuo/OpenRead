@@ -165,9 +165,20 @@ const isSameRange = (a: Range, b: Range) =>
   a.endContainer === b.endContainer &&
   a.endOffset === b.endOffset;
 
+const ExternalAnnotationSync = ({ bookKey }: { bookKey: string }) => {
+  useBookOrbitNotesSync(bookKey);
+  useGrimmoryNotesSync(bookKey);
+  useHardcoverSync(bookKey);
+  usePageboundSync(bookKey);
+  useNeoDBSync(bookKey);
+  useReadwiseSync(bookKey);
+  useNotionSync(bookKey);
+  useObsidianSync(bookKey);
+  return null;
+};
+
 // A page turn writes the book's progress and location. What follows them, drawing the shown page's
-// annotations, the BookOrbit and Grimmory notes passes and the Hardcover, Pagebound and NeoDB
-// position pushes, lives here, so a turn re-renders this and not the annotator with its popups and
+// annotations, lives here, so a turn re-renders this and not the annotator with its popups and
 // toolbars.
 const PositionFollowers: React.FC<{
   bookKey: string;
@@ -178,11 +189,6 @@ const PositionFollowers: React.FC<{
   const progress = useBookProgress(bookKey);
   useXRayAutoUpdate(bookKey, progress?.location);
   useXRayNames(bookKey, getView(bookKey), progress?.location, contentEpoch);
-  useBookOrbitNotesSync(bookKey);
-  useGrimmoryNotesSync(bookKey);
-  useHardcoverSync(bookKey);
-  usePageboundSync(bookKey);
-  useNeoDBSync(bookKey);
 
   useEffect(() => {
     if (!progress) return;
@@ -257,9 +263,6 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const saveBooknoteNoteText = useSaveBooknoteNoteText(bookKey);
 
   useNotesSync(bookKey);
-  useReadwiseSync(bookKey);
-  useNotionSync(bookKey);
-  useObsidianSync(bookKey);
 
   useEffect(() => {
     void loadCustomDictionaries(envConfig).catch((error) => {
@@ -3131,6 +3134,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
   return (
     <div ref={containerRef} role='toolbar' tabIndex={-1}>
+      {process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] !== '1' && (
+        <ExternalAnnotationSync bookKey={bookKey} />
+      )}
       <PageTurnHint bookKey={bookKey} contentInsets={contentInsets} hint={turnHint} />
       <PositionFollowers
         bookKey={bookKey}

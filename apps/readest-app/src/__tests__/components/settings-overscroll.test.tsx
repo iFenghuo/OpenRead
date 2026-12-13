@@ -17,7 +17,6 @@ const store = vi.hoisted(() => ({
     setSettingsDialogOpen: vi.fn(),
     setActiveSettingsItemId: vi.fn(),
     setRequestedPanel: vi.fn(),
-    setRequestedSubPage: vi.fn(),
   },
 }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: env }) }));
@@ -64,9 +63,6 @@ vi.mock('@/components/settings/ControlPanel', () => ({ default: () => null }));
 vi.mock('@/components/settings/TTSPanel', () => ({ default: () => null }));
 vi.mock('@/components/settings/LangPanel', () => ({ default: () => null }));
 vi.mock('@/components/settings/AIPanel', () => ({ default: () => null }));
-vi.mock('@/components/settings/IntegrationsPanel', () => ({
-  default: () => <p data-testid='integrations-panel'>Integrations UI</p>,
-}));
 vi.mock('@/components/settings/MiscPanel', () => ({ default: () => null }));
 
 const { default: SettingsDialog, resetSettingsScrollPosition } = await import(
@@ -264,5 +260,4 @@ it('OpenRead omits Integrations even when an old bookmark or setting requests it
   expect(screen.queryByTestId('integrations-panel')).toBeNull();
   expect(screen.getByTestId('content')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Integrations' })).toBeNull();
-  expect(store.actions.setRequestedSubPage).toHaveBeenCalledWith(null);
 });

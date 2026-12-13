@@ -9,6 +9,7 @@ const AUTO_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 export function useABSSync() {
   const { appService, envConfig } = useEnv();
   const isSyncingRef = useRef(false);
+  const usesExternalSync = process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] !== '1';
 
   // Retry hydration while the store is empty instead of caching the first
   // attempt: `EnvProvider` publishes `appService` BEFORE
@@ -24,7 +25,7 @@ export function useABSSync() {
   }, [envConfig]);
 
   const checkABSServers = useCallback(async () => {
-    if (!appService) return;
+    if (!usesExternalSync || !appService) return;
     if (isSyncingRef.current) return;
     // On a fresh boot nothing has hydrated useABSServerStore yet (no
     // IntegrationsPanel mount, no replica pull), so the empty-store no-op
@@ -43,7 +44,7 @@ export function useABSSync() {
     } finally {
       isSyncingRef.current = false;
     }
-  }, [appService, ensureHydrated]);
+  }, [appService, ensureHydrated, usesExternalSync]);
 
   // Auto-trigger on startup once the app service is ready.
   useEffect(() => {
@@ -52,19 +53,20 @@ export function useABSSync() {
 
   // Listen for explicit sync requests (settings form "Sync now" and after connect).
   useEffect(() => {
+    if (!usesExternalSync) return;
     const handler = () => checkABSServers();
     eventDispatcher.on('sync-abs-servers', handler);
     return () => eventDispatcher.off('sync-abs-servers', handler);
-  }, [checkABSServers]);
+  }, [checkABSServers, usesExternalSync]);
 
   // Periodic background sync.
   useEffect(() => {
-    if (!appService) return;
+    if (!usesExternalSync || !appService) return;
     const intervalId = setInterval(() => {
       checkABSServers();
     }, AUTO_CHECK_INTERVAL_MS);
     return () => clearInterval(intervalId);
-  }, [appService, checkABSServers]);
+  }, [appService, checkABSServers, usesExternalSync]);
 
   return { checkABSServers };
 }

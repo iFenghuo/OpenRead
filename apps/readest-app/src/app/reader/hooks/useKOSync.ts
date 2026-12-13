@@ -180,6 +180,7 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
   const previousDocumentDigest = useRef(documentDigest);
 
   useEffect(() => {
+    if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1') return;
     const config = provider.selectConfig(settings);
     if (!config || (provider.createClient && !appService)) {
       setKOSyncClient(null);

@@ -5,7 +5,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useCommandPalette } from '@/components/command-palette';
-import { RiFontSize, RiShareLine } from 'react-icons/ri';
+import { RiFontSize } from 'react-icons/ri';
 import { RiDashboardLine, RiTranslate2 } from 'react-icons/ri';
 import { VscSymbolColor } from 'react-icons/vsc';
 import { PiDotsThreeVerticalBold, PiRobot, PiSpeakerHigh } from 'react-icons/pi';
@@ -19,7 +19,6 @@ import { getSettingsItemPanel } from '@/services/commandRegistry';
 import FontPanel from './FontPanel';
 import LayoutPanel from './LayoutPanel';
 import ThemePanel from './ThemePanel';
-import IntegrationsPanel from './IntegrationsPanel';
 import Dropdown from '@/components/Dropdown';
 import Dialog from '@/components/Dialog';
 import DialogMenu from './DialogMenu';
@@ -42,7 +41,6 @@ export type SettingsPanelType =
   | 'TTS'
   | 'Language'
   | 'AI'
-  | 'Integrations'
   | 'Custom';
 export type SettingsPanelPanelProp = {
   bookKey: string;
@@ -67,7 +65,6 @@ type TabConfig = {
 
 const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const _ = useTranslation();
-  const openReadWorkers = process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1';
   const { appService } = useEnv();
   const closeIconSize = useResponsiveSize(16);
   const [isRtl] = useState(() => getDirFromUILanguage() === 'rtl');
@@ -82,7 +79,6 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
     setActiveSettingsItemId,
     requestedPanel,
     setRequestedPanel,
-    setRequestedSubPage,
   } = useSettingsStore();
   const { open: openCommandPalette } = useCommandPalette();
 
@@ -118,11 +114,6 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
       label: _('Language'),
     },
     {
-      tab: 'Integrations',
-      icon: RiShareLine,
-      label: _('Integrations'),
-    },
-    {
       tab: 'AI',
       icon: PiRobot,
       label: _('AI Assistant'),
@@ -138,7 +129,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
       icon: IoAccessibilityOutline,
       label: _('Custom'),
     },
-  ].filter((tab) => !openReadWorkers || tab.tab !== 'Integrations') as TabConfig[];
+  ] as TabConfig[];
 
   const [activePanel, setActivePanel] = useState<SettingsPanelType>(() => {
     // Deep-link: if a caller asked for a specific panel before opening the
@@ -280,7 +271,6 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   // opening the dialog again.
   useEffect(() => {
     if (requestedPanel) setRequestedPanel(null);
-    if (openReadWorkers && requestedPanel === 'Integrations') setRequestedSubPage(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -310,7 +300,6 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
     TTS: null,
     Language: null,
     AI: null,
-    Integrations: null,
     Custom: null,
   });
 
@@ -343,10 +332,6 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
     if (!activeSettingsItemId) return;
 
     const targetPanel = getSettingsItemPanel(activeSettingsItemId);
-    if (openReadWorkers && targetPanel === 'Integrations') {
-      setActiveSettingsItemId(null);
-      return;
-    }
     if (targetPanel && targetPanel !== activePanel) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- panel switch based on external navigation is intended
       setActivePanel(targetPanel);
@@ -382,7 +367,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
       clearTimeout(timeoutId);
       observer?.disconnect();
     };
-  }, [activeSettingsItemId, activePanel, openReadWorkers, setActiveSettingsItemId]);
+  }, [activeSettingsItemId, activePanel, setActiveSettingsItemId]);
 
   useEffect(() => {
     setFontPanelView('main-fonts');
@@ -625,7 +610,6 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
             />
           )}
           {activePanel === 'AI' && <AIPanel />}
-          {!openReadWorkers && activePanel === 'Integrations' && <IntegrationsPanel />}
           {activePanel === 'Custom' && (
             <MiscPanel
               bookKey={bookKey}

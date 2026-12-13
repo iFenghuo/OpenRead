@@ -30,7 +30,10 @@ async function request(path: string, init: RequestInit = {}, allowMissing = fals
   throw new FileSyncError('OpenRead storage request failed', 'UNKNOWN', response.status);
 }
 
-export function createOpenReadR2Provider(): FileSyncProvider {
+type VersionedProvider = FileSyncProvider &
+  Required<Pick<FileSyncProvider, 'readVersionedText' | 'writeVersionedText'>>;
+
+export function createOpenReadR2Provider(): VersionedProvider {
   return {
     rootPath: '/',
     async readText(path) {

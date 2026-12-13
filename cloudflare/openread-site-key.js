@@ -173,9 +173,16 @@ export async function handleUnlock(req, env, url) {
   const reply = (status, headers = {}) =>
     new Response(null, { status, headers: { ...privateHeaders, ...headers } });
   if (req.method !== 'POST') return reply(405, { Allow: 'POST' });
+  // no-referrer can suppress Origin even for a same-origin browser POST.
+  // Accept only the browser's exact same-origin Fetch Metadata in that case.
+  const origin = req.headers.get('Origin');
+  const fetchSite = req.headers.get('Sec-Fetch-Site');
+  const sameOrigin =
+    origin === url.origin ||
+    ((origin === null || origin === 'null') && fetchSite === 'same-origin');
   if (
-    fromOtherSite(req) ||
-    req.headers.get('Origin') !== url.origin ||
+    !sameOrigin ||
+    fetchSite === 'cross-site' ||
     req.headers.get('Content-Type') !== 'application/octet-stream'
   )
     return reply(403);

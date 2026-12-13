@@ -22,6 +22,20 @@ test('missing, wrong, absent configuration and cross-origin keys fail closed', a
   })).status, 429);
 });
 
+test('a same-origin browser POST can omit Origin without permitting other sites', async () => {
+  const post = (headers) => call('/api/openread/unlock', {
+    method: 'POST',
+    body: secret,
+    headers: { 'Content-Type': 'application/octet-stream', ...headers },
+  });
+  assert.equal((await post({ 'Sec-Fetch-Site': 'same-origin' })).status, 204);
+  assert.equal((await post({ Origin: 'null', 'Sec-Fetch-Site': 'same-origin' })).status, 204);
+  assert.equal((await post({})).status, 403);
+  assert.equal((await post({ 'Sec-Fetch-Site': 'same-site' })).status, 403);
+  assert.equal((await post({ 'Sec-Fetch-Site': 'cross-site', Origin: origin })).status, 403);
+  assert.equal((await post({ 'Sec-Fetch-Site': 'same-origin', Origin: 'https://other.example' })).status, 403);
+});
+
 test('correct key unlocks private pages with a scoped cookie that rejects tampering or rotation', async () => {
   const env = { ...fixture, ASSETS: { fetch: () => new Response('Library') } };
   const unlocked = await tryKey(secret, env);
