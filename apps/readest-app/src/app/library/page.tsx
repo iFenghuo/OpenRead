@@ -66,6 +66,7 @@ import { createOpenReadR2Provider } from '@/services/sync/file/openreadR2Provide
 import { createAppLocalStore } from '@/services/sync/file/appLocalStore';
 import { FileSyncEngine } from '@/services/sync/file/engine';
 import { publishOpenReadBook } from '@/services/sync/file/openreadCloudLibrary';
+import { publishPendingOpenReadImport, resumeOpenReadImports } from '@/services/sync/file/openreadPendingImports';
 import { useBookTransferActions } from './hooks/useBookTransferActions';
 import { useAbsOfflineDownload } from './hooks/useAbsOfflineDownload';
 import { useAutoImportFolders } from './hooks/useAutoImportFolders';
@@ -429,6 +430,36 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // Google Drive): keeps library.json current on import / delete / book-close,
   // parity with useBooksSync. No-op when no provider is enabled.
   useLibraryFileSync();
+  useEffect(() => {
+    if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] !== '1' || !appService || !libraryLoadedFromDisk) return;
+    let disposed = false;
+    let running = false;
+    const resume = async () => {
+      if (disposed || running || !navigator.onLine) return;
+      running = true;
+      try {
+        const provider = createOpenReadR2Provider();
+        const settings = useSettingsStore.getState().settings;
+        const engine = new FileSyncEngine(provider, createAppLocalStore({ appService, settings, envConfig }));
+        const books = await resumeOpenReadImports((book, file, cover) =>
+          publishOpenReadBook(provider, engine, book, file, cover),
+        );
+        if (!disposed && books.length) {
+          await useLibraryStore.getState().updateBooks(envConfig, books);
+        }
+      } catch (error) {
+        console.warn('Unable to resume OpenRead imports', error);
+      } finally {
+        running = false;
+      }
+    };
+    window.addEventListener('online', resume);
+    void resume();
+    return () => {
+      disposed = true;
+      window.removeEventListener('online', resume);
+    };
+  }, [appService, envConfig, libraryLoadedFromDisk]);
   useLibraryRefresh(scrollRef, pullLibrary);
   useInboxDrainer();
   const { isDragging } = useDragDropImport();
@@ -1126,7 +1157,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             ...(provider &&
               engine && {
                 publishBook: (book, file, cover) =>
-                  publishOpenReadBook(provider, engine, book, file, cover),
+                  publishPendingOpenReadImport(book, file, cover, (queuedBook, queuedFile, queuedCover) =>
+                    publishOpenReadBook(provider, engine, queuedBook, queuedFile, queuedCover),
+                  ),
               }),
           },
         );
