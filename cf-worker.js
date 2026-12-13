@@ -223,7 +223,7 @@ export default {
     const href = url.pathname.replace(/%[0-9a-f]{2}/gi, (value) =>
       String.fromCharCode(parseInt(value.slice(1), 16)),
     );
-    if (/^\/(?:auth|user|link|send|api)(?:[/.]|$)/i.test(href)) {
+    if (/^\/(?:auth|user|link|send|o|opds|s|api)(?:[/.]|$)/i.test(href)) {
       return reply(404, 'Not available in OpenRead', { 'Cache-Control': 'no-store' });
     }
     if (davRoute.test(url.pathname) || logRoute.test(url.pathname)) {

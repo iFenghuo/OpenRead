@@ -145,7 +145,9 @@ export default function AppLockScreen() {
             {_('Enter your PIN')}
           </h1>
           <p className='text-base-content/60 mb-8 text-sm leading-relaxed'>
-            {_('Readest is locked. Enter your 4-digit PIN to continue.')}
+            {process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1'
+              ? _('OpenRead is locked. Enter your 4-digit PIN to continue.')
+              : _('Readest is locked. Enter your 4-digit PIN to continue.')}
           </p>
 
           <PinInput

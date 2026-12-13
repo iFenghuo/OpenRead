@@ -75,6 +75,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
   onExport,
 }) => {
   const _ = useTranslation();
+  const openRead = process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1';
   const { envConfig, appService } = useEnv();
   const { settings } = useSettingsStore();
   const getBookData = useBookDataStore((s) => s.getBookData);
@@ -86,7 +87,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
 {% endif %}## {{ title }}
 **${_('Author')}**: {{ author }}
 
-**${_('Exported from Readest')}**: {{ exportDate | date('%Y-%m-%d') }}
+**${openRead ? _('Exported from OpenRead') : _('Exported from Readest')}**: {{ exportDate | date('%Y-%m-%d') }}
 
 ---
 
@@ -154,7 +155,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
     : exportConfig.includeCoverImage;
   const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null);
   useEffect(() => {
-    if (!isOpen || !wantsCoverImage || coverImageUrl) return;
+    if (openRead || !isOpen || !wantsCoverImage || coverImageUrl) return;
     const book = getBookData(bookKey)?.book;
     if (!book) return;
     let cancelled = false;
@@ -359,7 +360,9 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
 
       // Add export date
       if (exportConfig.includeDate) {
-        lines.push(`**${_('Exported from Readest')}**: ${toDateKey(new Date())}`);
+        lines.push(
+          `**${openRead ? _('Exported from OpenRead') : _('Exported from Readest')}**: ${toDateKey(new Date())}`,
+        );
         lines.push('');
       }
 
@@ -525,13 +528,15 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
           >
             <option value='markdown'>{_('Markdown')}</option>
             <option value='text'>{_('Plain Text')}</option>
-            <option value='json'>{_('JSON (Readest)')}</option>
+            <option value='json'>{openRead ? _('JSON (OpenRead)') : _('JSON (Readest)')}</option>
           </select>
         </div>
 
         {isJson && (
           <p className='text-base-content/70 text-xs'>
-            {_('A machine-readable file that Readest can import back into any book.')}
+            {openRead
+              ? _('An annotations file you can import back into OpenRead.')
+              : _('A machine-readable file that Readest can import back into any book.')}
           </p>
         )}
 
@@ -579,16 +584,18 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
                 <span className='text-sm'>{_('Export Date')}</span>
               </label>
 
-              <label className='flex cursor-pointer items-center gap-2'>
-                <input
-                  type='checkbox'
-                  checked={exportConfig.includeCoverImage}
-                  onChange={() => handleToggle('includeCoverImage')}
-                  className='checkbox checkbox-sm'
-                  disabled={exportConfig.useCustomTemplate}
-                />
-                <span className='text-sm'>{_('Cover Image')}</span>
-              </label>
+              {!openRead && (
+                <label className='flex cursor-pointer items-center gap-2'>
+                  <input
+                    type='checkbox'
+                    checked={exportConfig.includeCoverImage}
+                    onChange={() => handleToggle('includeCoverImage')}
+                    className='checkbox checkbox-sm'
+                    disabled={exportConfig.useCustomTemplate}
+                  />
+                  <span className='text-sm'>{_('Cover Image')}</span>
+                </label>
+              )}
 
               <label className='flex cursor-pointer items-center gap-2'>
                 <input
@@ -671,7 +678,8 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
             <div className='flex items-center justify-between gap-3'>
               <span className='text-sm'>{_('Annotation Link')}</span>
               <select
-                value={exportConfig.linkType}
+                value={openRead ? 'web' : exportConfig.linkType}
+                disabled={openRead}
                 onChange={(e) =>
                   setExportConfig((prev) => ({
                     ...prev,
@@ -680,7 +688,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
                 }
                 className='select select-sm eink-bordered'
               >
-                <option value='app'>{_('App Link')}</option>
+                {!openRead && <option value='app'>{_('App Link')}</option>}
                 <option value='web'>{_('Web Link')}</option>
               </select>
             </div>
@@ -898,7 +906,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
                           </li>
                           <li className='ms-8'>
                             <code className='bg-base-300 rounded-sm px-1'>annotation.appLink</code>{' '}
-                            - {_('App deeplink (readest://)')}
+                            - {openRead ? _('Web Link') : _('App deeplink (readest://)')}
                           </li>
                           <li className='ms-8'>
                             <code className='bg-base-300 rounded-sm px-1'>annotation.webLink</code>{' '}

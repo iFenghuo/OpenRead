@@ -7,6 +7,8 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { parseWebViewInfo } from '@/utils/ua';
 import { handleGlobalError } from '@/utils/error';
 
+const openRead = process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1';
+
 interface ErrorPageProps {
   error: Error & { digest?: string };
   reset: () => void;
@@ -22,7 +24,7 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
   }, [appService]);
 
   useEffect(() => {
-    posthog.captureException(error);
+    if (!openRead) posthog.captureException(error);
     handleGlobalError(error);
   }, [appService, error]);
 
@@ -49,9 +51,11 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
           <h1 className='text-base-content mb-4 text-5xl font-bold'>Oops!</h1>
 
           <p className='text-base-content/70 mb-8 text-lg'>
-            {_(
-              "Something went wrong. Don't worry, our team has been notified and we're working on a fix.",
-            )}
+            {openRead
+              ? _('Something went wrong. Please try again.')
+              : _(
+                  "Something went wrong. Don't worry, our team has been notified and we're working on a fix.",
+                )}
           </p>
 
           <div className='alert alert-error mb-8 overflow-hidden'>
@@ -118,14 +122,16 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
             </div>
           </div>
 
-          <div className='border-base-300 mt-8 border-t pt-6'>
-            <p className='text-base-content/60 text-sm'>
-              {_('Need help?')}{' '}
-              <a href='mailto:support@readest.com' className='link link-primary'>
-                {_('Contact Support')}
-              </a>
-            </p>
-          </div>
+          {!openRead && (
+            <div className='border-base-300 mt-8 border-t pt-6'>
+              <p className='text-base-content/60 text-sm'>
+                {_('Need help?')}{' '}
+                <a href='mailto:support@readest.com' className='link link-primary'>
+                  {_('Contact Support')}
+                </a>
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -3,6 +3,7 @@ import withBundleAnalyzer from '@next/bundle-analyzer';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { openReadSourceUrl } from '../../cloudflare/openread-source.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -33,6 +34,7 @@ const nextConfig = {
         trailingSlash: true,
         env: {
           NEXT_PUBLIC_OPENREAD_WORKERS: '1',
+          NEXT_PUBLIC_OPENREAD_SOURCE_URL: openReadSourceUrl(__dirname),
           // Reuse upstream's self-hosted entitlement, not a hosted account plan.
           NEXT_PUBLIC_SELF_HOSTED: 'true',
           NEXT_PUBLIC_SUPABASE_URL: 'https://disabled.invalid',

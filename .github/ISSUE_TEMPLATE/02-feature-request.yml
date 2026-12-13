@@ -6,10 +6,6 @@ body:
   - type: "markdown"
     attributes:
       value: |
-        <p align="center">
-          <img src="https://github.com/readest/readest/blob/main/apps/readest-app/src-tauri/icons/icon.png?raw=true" alt="Readest Logo" width="20%" />
-        </p>
-
         Please replace the **`FEATURE REQUEST`** template above with a title describing your feature request.
 
         ---

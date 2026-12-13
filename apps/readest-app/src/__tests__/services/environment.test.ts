@@ -208,6 +208,17 @@ describe('environment', () => {
 
   // ── getAPIBaseUrl ──────────────────────────────────────────────
   describe('getAPIBaseUrl', () => {
+    test('OpenRead uses same-origin APIs instead of the official services', async () => {
+      env['NEXT_PUBLIC_OPENREAD_WORKERS'] = '1';
+      env['NEXT_PUBLIC_API_BASE_URL'] = 'https://web.readest.com';
+      const { getAPIBaseUrl, getNodeAPIBaseUrl, getReadestVoiceAPIBaseUrl } = await import(
+        '@/services/environment'
+      );
+      expect(getAPIBaseUrl()).toBe('/api');
+      expect(getNodeAPIBaseUrl()).toBe('/api');
+      expect(getReadestVoiceAPIBaseUrl()).toBe('/api');
+    });
+
     test('returns /api in web development mode', async () => {
       env['NODE_ENV'] = 'development';
       env['NEXT_PUBLIC_APP_PLATFORM'] = 'web';

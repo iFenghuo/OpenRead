@@ -6,10 +6,6 @@ body:
   - type: "markdown"
     attributes:
       value: |
-        <p align="center">
-          <img src="https://github.com/readest/readest/blob/main/apps/readest-app/src-tauri/icons/icon.png?raw=true" alt="Readest Logo" width="20%" />
-        </p>
-
         Please replace the **`BUG DESCRIPTION`** template above with a clear and concise description of what the current behavior is.
 
         An example of a good bug report title would look like:
@@ -25,7 +21,7 @@ body:
       description: |
         A clear and concise description of what the current behavior is.
 
-        Please also add **screenshots** of the issue if applicable.
+        Add screenshots if helpful, but redact your site key and private book data.
       placeholder: "E.g: In DarkMode, when scrollbars are displayed, we see a blank square in the bottom right corner"
     validations:
       required: true
@@ -50,7 +46,7 @@ body:
     id: "reproduction_file"
     attributes:
       label: "Reproduction File"
-      description: "If applicable, upload a link to download the specific file that is causing the issue, so as to allow us to easily reproduce the bug."
+      description: "If applicable, share a public or synthetic sample file that shows the issue. Do not share private library files or a site-key link."
   - type: "dropdown"
     id: "os_kind"
     attributes:
@@ -63,7 +59,6 @@ body:
         - "Linux"
         - "iOS/iPadOS"
         - "Android"
-        - "Web"
     validations:
       required: true
   - type: "input"
@@ -76,14 +71,14 @@ body:
     validations:
       required: true
   - type: "input"
-    id: "readest_version"
+    id: "openread_version"
     attributes:
-      label: "Readest Version"
+      label: "OpenRead Version"
       description: |
-        The Readest version you are running.
+        The OpenRead version you are running.
 
-        To find this, go to **☰ -> About Readest**.
-      placeholder: "Version x.xx.xx (WebView xxx.x.xx)"
+        To find this, go to **☰ -> About**.
+      placeholder: "OpenRead 0.0.1, Safari 26, installed PWA"
     validations:
       required: true
   - type: "textarea"

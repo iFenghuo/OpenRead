@@ -165,7 +165,9 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
     const url = buildAnnotationUrl({ bookHash, noteId: item.id, cfi: item.cfi }, linkType);
     const linkLabel = item.page
       ? _('Page: {{number}}', { number: item.page })
-      : _('Open in Readest');
+      : process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1'
+        ? _('Open in OpenRead')
+        : _('Open in Readest');
     return {
       bookHash,
       markdown: buildAnnotationCopyMarkdown({

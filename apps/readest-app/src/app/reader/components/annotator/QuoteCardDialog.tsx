@@ -77,8 +77,10 @@ const QuoteCardDialog: React.FC<QuoteCardDialogProps> = ({
     [layout, colorsId, readerColors, fontFamilies, font, shape, showBookInfo, showQr],
   );
 
+  const openRead = process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1';
+  const appName = openRead ? 'OpenRead' : 'Readest';
   // The brand stays untranslated inside the localized signature.
-  const signature = _('via {{app}}', { app: 'Readest' });
+  const signature = _('via {{app}}', { app: appName });
   const card = useMemo(() => ({ ...content, brand: signature }), [content, signature]);
 
   useEffect(() => {
@@ -95,7 +97,7 @@ const QuoteCardDialog: React.FC<QuoteCardDialogProps> = ({
     };
   }, [isOpen, card, style]);
 
-  const filename = `${makeSafeFilename(content.title || 'Readest')}-quote.png`;
+  const filename = `${makeSafeFilename(content.title || appName)}-quote.png`;
   const mimeType = 'image/png';
   const getBytes = async () => (await quoteCardToPng(canvasRef.current!)).arrayBuffer();
   const toast = (type: 'info' | 'error', message: string) =>
@@ -271,7 +273,11 @@ const QuoteCardDialog: React.FC<QuoteCardDialogProps> = ({
             {content.qrUrl && (
               <SettingsSwitchRow
                 label={_('QR Code')}
-                description={_('Links to this passage in Readest')}
+                description={
+                  openRead
+                    ? _('Links to this passage in OpenRead')
+                    : _('Links to this passage in Readest')
+                }
                 checked={showQr}
                 onChange={() => setShowQr((value) => !value)}
               />

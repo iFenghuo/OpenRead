@@ -451,7 +451,9 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
               tooltip={
                 appService?.isMobileApp
                   ? _('Require a PIN (and biometrics, if available) to open Readest')
-                  : _('Require a 4-digit PIN to open Readest')
+                  : process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1'
+                    ? _('Require a 4-digit PIN to open OpenRead')
+                    : _('Require a 4-digit PIN to open Readest')
               }
               onClick={() => openAppLockDialog('set')}
             />

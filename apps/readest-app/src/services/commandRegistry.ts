@@ -805,7 +805,10 @@ const actionItems = [
   },
   {
     id: 'action.about',
-    labelKey: _('About Readest'),
+    labelKey:
+      process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1'
+        ? _('About OpenRead')
+        : _('About Readest'),
     keywords: ['about', 'readest', 'version', 'info'],
   },
   {
@@ -995,6 +998,7 @@ export const buildCommandRegistry = (options: CommandRegistryOptions): CommandIt
     createActionItem({
       id: 'action.telemetry',
       action: options.toggleTelemetry,
+      isAvailable: () => process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] !== '1',
     }),
   );
 

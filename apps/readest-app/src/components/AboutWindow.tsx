@@ -33,6 +33,8 @@ export const AboutWindow = () => {
   const _ = useTranslation();
   const openRead = process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1';
   const name = openRead ? 'OpenRead' : 'Readest';
+  const sourceUrl =
+    process.env['NEXT_PUBLIC_OPENREAD_SOURCE_URL'] || 'https://github.com/inkzer0/OpenRead';
   const chinese = openRead && getUserLang() === 'zh';
   const { appService } = useEnv();
   const { settings } = useSettingsStore();
@@ -231,20 +233,19 @@ export const AboutWindow = () => {
               . You are free to use, modify, and distribute this software under the terms of the
               AGPL v3 license. Please see the license for more details.
             </p>
-            <p className='text-neutral-content text-xs'>
-              Source code is available at{' '}
-              <Link
-                href={
-                  openRead
-                    ? 'https://github.com/inkzer0/OpenRead'
-                    : 'https://github.com/readest/readest'
-                }
-                className='text-blue-500 underline'
-              >
-                GitHub
+            {openRead ? (
+              <Link href={sourceUrl} className='link link-primary mt-1 text-sm font-semibold'>
+                {chinese ? '获取此部署的源码' : 'Get source code for this deployment'}
               </Link>
-              .
-            </p>
+            ) : (
+              <p className='text-neutral-content text-xs'>
+                Source code is available at{' '}
+                <Link href='https://github.com/readest/readest' className='text-blue-500 underline'>
+                  GitHub
+                </Link>
+                .
+              </p>
+            )}
 
             {!openRead && <LegalLinks />}
           </div>

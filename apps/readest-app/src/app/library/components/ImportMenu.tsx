@@ -32,6 +32,7 @@ const ImportMenu: React.FC<ImportMenuProps> = ({
 }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
+  const openRead = process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1';
 
   const handleImportFromFiles = () => {
     onImportBooksFromFiles();
@@ -95,7 +96,9 @@ const ImportMenu: React.FC<ImportMenuProps> = ({
           onClick={handleImportPastedText}
         />
       )}
-      <hr aria-hidden='true' className='border-base-200 my-1' />
+      {(!openRead || onImportFromWebBrowser || onImportBookFromNovelUrl) && (
+        <hr aria-hidden='true' className='border-base-200 my-1' />
+      )}
       {onImportFromWebBrowser && (
         <MenuItem
           label={_('From Web Browser')}
@@ -110,16 +113,22 @@ const ImportMenu: React.FC<ImportMenuProps> = ({
           onClick={handleImportFromNovelUrl}
         />
       )}
-      <MenuItem
-        label={_('From Feed URL')}
-        Icon={<MdRssFeed className='h-5 w-5' />}
-        onClick={handleOpenFeeds}
-      />
-      <MenuItem
-        label={appService?.isOnlineCatalogsAccessible ? _('Online Library') : _('OPDS Catalogs')}
-        Icon={<LuLibrary className='h-5 w-5' />}
-        onClick={handleOpenCatalogManager}
-      />
+      {!openRead && (
+        <>
+          <MenuItem
+            label={_('From Feed URL')}
+            Icon={<MdRssFeed className='h-5 w-5' />}
+            onClick={handleOpenFeeds}
+          />
+          <MenuItem
+            label={
+              appService?.isOnlineCatalogsAccessible ? _('Online Library') : _('OPDS Catalogs')
+            }
+            Icon={<LuLibrary className='h-5 w-5' />}
+            onClick={handleOpenCatalogManager}
+          />
+        </>
+      )}
     </Menu>
   );
 };

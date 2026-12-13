@@ -2741,7 +2741,10 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       accept: '.json,application/json',
       extensions: ['json'],
       multiple: false,
-      dialogTitle: _('Select Readest Annotations File'),
+      dialogTitle:
+        process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1'
+          ? _('Select Annotations File')
+          : _('Select Readest Annotations File'),
     });
     if (result.error || result.files.length === 0) return;
 
@@ -2759,7 +2762,10 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     if (!payload) {
       eventDispatcher.dispatch('toast', {
         type: 'warning',
-        message: _('This is not a Readest annotations file.'),
+        message:
+          process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1'
+            ? _('This is not a supported annotations file.')
+            : _('This is not a Readest annotations file.'),
         timeout: 3000,
       });
       return;

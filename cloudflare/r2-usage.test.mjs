@@ -53,7 +53,7 @@ test('does not scan without credentials and returns a clean error when listing f
 test('the Workers host does not serve Readest account pages or hosted API paths', async () => {
   const fixture = { ...authFixture, ASSETS: { fetch: async () => new Response('local library') } };
   const Cookie = await login(fixture);
-  for (const path of ['/auth/', '/user/', '/link/', '/send/', '/api/account']) {
+  for (const path of ['/auth/', '/user/', '/link/', '/send/', '/o/', '/opds/', '/s/', '/api/account']) {
     const response = await call(path, { headers: { Cookie } }, fixture);
     assert.equal(response.status, 404);
   }

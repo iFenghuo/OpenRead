@@ -37,20 +37,23 @@ export const isMacPlatform = () =>
 
 export const getCommandPaletteShortcut = () => (isMacPlatform() ? '⌘⇧P' : 'Ctrl+Shift+P');
 
+const isOpenRead = () => process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1';
 const isWebDevMode = () => process.env['NODE_ENV'] === 'development' && isWebAppPlatform();
 
 // Dev API only in development mode and web platform
 // with command `pnpm dev-web`
 // for production build or tauri app use the production Web API
-export const getAPIBaseUrl = () => (isWebDevMode() ? '/api' : `${getBaseUrl()}/api`);
+export const getAPIBaseUrl = () =>
+  isOpenRead() || isWebDevMode() ? '/api' : `${getBaseUrl()}/api`;
 
 // Readest Voice synthesizes on the production GPU service, which a local dev
 // server cannot reach: its routes use the production Web API even under
 // `pnpm dev-web` (a self-hosted apiBaseUrl still applies).
-export const getReadestVoiceAPIBaseUrl = () => `${getBaseUrl()}/api`;
+export const getReadestVoiceAPIBaseUrl = () => (isOpenRead() ? '/api' : `${getBaseUrl()}/api`);
 
 // For Node.js API that currently not supported in some edge runtimes
-export const getNodeAPIBaseUrl = () => (isWebDevMode() ? '/api' : `${getNodeBaseUrl()}/api`);
+export const getNodeAPIBaseUrl = () =>
+  isOpenRead() || isWebDevMode() ? '/api' : `${getNodeBaseUrl()}/api`;
 
 export interface EnvConfigType {
   getAppService: () => Promise<AppService>;

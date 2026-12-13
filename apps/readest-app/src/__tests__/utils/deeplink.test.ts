@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   buildAnnotationUrl,
   parseWidgetEditShelfDeepLink,
@@ -63,4 +63,28 @@ describe('widget edit-shelf deep link', () => {
       parseWidgetEditShelfDeepLink('https://web.readest.com/o/widget-edit-shelf/x'),
     ).toBeNull();
   });
+});
+
+it('opens annotation links on the current OpenRead site without carrying credentials', () => {
+  vi.stubEnv('NEXT_PUBLIC_OPENREAD_WORKERS', '1');
+  vi.stubGlobal('window', {
+    location: new URL('https://reader.example/library/#key=not-for-export'),
+  });
+  try {
+    for (const kind of ['app', 'web'] as const) {
+      const url = new URL(
+        buildAnnotationUrl({ bookHash: 'abc', noteId: 'n1', cfi: '/6/4!/4/2' }, kind),
+      );
+      expect(url.origin).toBe('https://reader.example');
+      expect(url.pathname).toBe('/reader/');
+      expect([...url.searchParams]).toEqual([
+        ['ids', 'abc'],
+        ['cfi', '/6/4!/4/2'],
+      ]);
+      expect(url.hash).toBe('');
+    }
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
 });

@@ -14,6 +14,13 @@ export type AnnotationLinkType = 'app' | 'web';
 
 const ANNOTATION_PATH_PREFIX = '/o/book/';
 
+const buildOpenReadAnnotationUrl = ({ bookHash, cfi }: AnnotationDeepLink): string => {
+  const params = new URLSearchParams({ ids: bookHash });
+  if (cfi) params.set('cfi', cfi);
+  const path = '/reader/?' + params;
+  return typeof window === 'undefined' ? path : new URL(path, window.location.origin).href;
+};
+
 /**
  * Shared readest:// / https://web.readest.com URL parsing: validates the
  * scheme and returns a uniform path-segment list, or null if neither
@@ -59,7 +66,11 @@ const parseReadestUrl = (
  * and open the native app; on desktop browsers it resolves to the smart
  * landing page at /o/book/{hash}/annotation/{id}.
  */
-export const buildAnnotationWebUrl = ({ bookHash, noteId, cfi }: AnnotationDeepLink): string => {
+export const buildAnnotationWebUrl = (link: AnnotationDeepLink): string => {
+  if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1') {
+    return buildOpenReadAnnotationUrl(link);
+  }
+  const { bookHash, noteId, cfi } = link;
   const base = `${READEST_WEB_BASE_URL}${ANNOTATION_PATH_PREFIX}${bookHash}/annotation/${noteId}`;
   return cfi ? `${base}?cfi=${encodeURIComponent(cfi)}` : base;
 };
@@ -68,7 +79,12 @@ export const buildAnnotationWebUrl = ({ bookHash, noteId, cfi }: AnnotationDeepL
  * Build the custom-scheme URL. Kept as a parallel form for share-sheet flows
  * and direct deeplink scenarios. Markdown export uses the HTTPS form.
  */
-export const buildAnnotationAppUrl = ({ bookHash, noteId, cfi }: AnnotationDeepLink): string => {
+export const buildAnnotationAppUrl = (link: AnnotationDeepLink): string => {
+  // Existing custom export templates may still use appLink.
+  if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1') {
+    return buildOpenReadAnnotationUrl(link);
+  }
+  const { bookHash, noteId, cfi } = link;
   const base = `readest://book/${bookHash}/annotation/${noteId}`;
   return cfi ? `${base}?cfi=${encodeURIComponent(cfi)}` : base;
 };
