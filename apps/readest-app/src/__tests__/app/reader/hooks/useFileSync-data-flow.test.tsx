@@ -96,6 +96,7 @@ describe('useFileSync data flow', () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -146,6 +147,18 @@ describe('useFileSync data flow', () => {
       }),
     );
   });
+
+  test('retries pending OpenRead reading progress after reconnect', async () => {
+    vi.stubEnv('NEXT_PUBLIC_OPENREAD_WORKERS', '1');
+    h.pushBookConfig.mockRejectedValue(new Error('offline'));
+    renderHook(() => useFileSync('k'));
+    await waitFor(() => expect(h.pushBookConfig).toHaveBeenCalled());
+    h.pushBookConfig.mockClear().mockResolvedValue(undefined);
+    window.dispatchEvent(new Event('online'));
+    await waitFor(() => expect(h.pushBookConfig).toHaveBeenCalled(), { timeout: 6500 });
+    await waitFor(() => expect(readFlowState().totals['openreadR2:push:progress']?.lastSuccessAt)
+      .toBeGreaterThan(0));
+  }, 10000);
 
   test('records a failed push', async () => {
     h.pushBookConfig.mockRejectedValue(new Error('507 Insufficient Storage'));

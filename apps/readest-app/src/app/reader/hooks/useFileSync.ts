@@ -300,6 +300,7 @@ export const useFileSync = (bookKey: string) => {
   }, [engineKey, appService, envConfig]);
 
   const isReady = engines.length > 0;
+  const openReadOnly = engines.length === 1 && engines[0]?.kind === 'openreadR2';
 
   /**
    * Notify (once) that a backend's session expired so the user knows to
@@ -593,10 +594,12 @@ export const useFileSync = (bookKey: string) => {
         await view.goTo(working.location!);
         // Announce only once the position is actually on screen, so the hint
         // never lies about what the user is looking at.
-        eventDispatcher.dispatch('hint', {
-          bookKey,
-          message: _('Reading Progress Synced'),
-        });
+        if (!openReadOnly) {
+          eventDispatcher.dispatch('hint', {
+            bookKey,
+            message: _('Reading Progress Synced'),
+          });
+        }
       }
     }
     const latest = getConfig(bookKey);
@@ -620,6 +623,7 @@ export const useFileSync = (bookKey: string) => {
     envConfig,
     settings,
     handleSyncError,
+    openReadOnly,
     _,
   ]);
 
@@ -725,6 +729,17 @@ export const useFileSync = (bookKey: string) => {
       eventDispatcher.off('flush-file-sync', handlePush);
     };
   }, [bookKey, debouncedPush]);
+
+  // Quietly catch up when the reader stays open through a disconnect.
+  useEffect(() => {
+    if (!openReadOnly) return;
+    const onOnline = () => {
+      if (dirtyRef.current) debouncedPush();
+      else void syncRefs.current.pullNow();
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [openReadOnly, debouncedPush]);
 
   // [CF-FORK] Flush the current config before the browser freezes the page.
   useEffect(() => {

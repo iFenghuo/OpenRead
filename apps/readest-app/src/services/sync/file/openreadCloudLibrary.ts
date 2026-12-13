@@ -20,6 +20,7 @@ function whenOnline() {
     const resume = () => finish(true);
     const timer = setTimeout(() => finish(false), 45000);
     window.addEventListener('online', resume, { once: true });
+    if (navigator.onLine) finish(true);
   });
 }
 
@@ -30,11 +31,13 @@ async function retryOnReconnect<T>(run: () => Promise<T>): Promise<T> {
     if (
       !(error instanceof FileSyncError) ||
       error.code !== 'NETWORK' ||
-      typeof window === 'undefined' ||
-      navigator.onLine ||
-      !(await whenOnline())
+      typeof window === 'undefined'
     )
       throw error;
+    // A fetch can fail while the OS still reports online, or just as the
+    // connection comes back. Retry once either way, keeping the selected File.
+    if (navigator.onLine) await new Promise((resolve) => setTimeout(resolve, 350));
+    if (!navigator.onLine && !(await whenOnline())) throw error;
     return run();
   }
 }

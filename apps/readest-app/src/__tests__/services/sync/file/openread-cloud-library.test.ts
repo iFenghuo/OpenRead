@@ -83,3 +83,17 @@ test('opens directly from the Worker when an older object has a different title'
   expect(await (await openOpenReadBook(book)).text()).toBe('remote bytes');
   expect(fetcher.mock.calls[2]?.[0]).toBe('/api/openread/files/Readest/books/h1/Original.epub');
 });
+
+
+test('keeps the selected file and retries an interrupted request when the OS still reports online', async () => {
+  const shelf = writer();
+  vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('navigator', { onLine: true });
+  vi.stubGlobal('fetch', vi.fn()
+    .mockRejectedValueOnce(new TypeError('connection reset'))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(new Response(null, { status: 201 })));
+  await expect(publishOpenReadBook(createOpenReadR2Provider(), shelf, book, file, null))
+    .resolves.toMatchObject({ hash: 'h1' });
+  expect(shelf.pushLibraryIndex).toHaveBeenCalledTimes(1);
+});
