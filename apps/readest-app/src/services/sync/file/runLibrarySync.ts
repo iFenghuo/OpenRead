@@ -123,10 +123,15 @@ const syncOneBackend = async (
     await appService.saveSettings(next);
   }
 
-  const strategy = ps?.strategy === 'prompt' ? 'silent' : (ps?.strategy ?? 'silent');
+  const strategy =
+    kind === 'openreadR2'
+      ? 'silent'
+      : ps?.strategy === 'prompt'
+        ? 'silent'
+        : (ps?.strategy ?? 'silent');
   const result = await engine.syncLibrary(useLibraryStore.getState().library, {
     strategy,
-    syncBooks: ps?.syncBooks ?? false,
+    syncBooks: kind === 'openreadR2' || (ps?.syncBooks ?? false),
     fullSync: false,
     concurrency: 6,
     deviceId,

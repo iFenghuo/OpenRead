@@ -3,17 +3,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import R2UsageButton from '@/components/openread/R2UsageButton';
 
-const { settings } = vi.hoisted(() => ({
-  settings: {
-    webdav: undefined as { serverUrl: string; username: string; password: string } | undefined,
-  },
-}));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ i18n: { resolvedLanguage: 'zh-CN' } }),
-}));
-vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: (selector: (state: { settings: typeof settings }) => unknown) =>
-    selector({ settings }),
 }));
 vi.mock('@/components/Dialog', () => ({
   default: ({ isOpen, children }: { isOpen: boolean; children: ReactNode }) =>
@@ -23,11 +14,9 @@ vi.mock('@/components/Dialog', () => ({
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  settings.webdav = undefined;
 });
 
 test('opens the usage dialog on demand and shows the real byte count and unlimited capacity', async () => {
-  settings.webdav = { serverUrl: '/dav', username: 'reader', password: 'test' };
   const fetchMock = vi.fn(async () =>
     Response.json({ usedBytes: '1250000000', capacityLimitBytes: null, complete: true }),
   );
@@ -41,22 +30,19 @@ test('opens the usage dialog on demand and shows the real byte count and unlimit
     '/api/openread/r2-usage',
     expect.objectContaining({
       cache: 'no-store',
-      redirect: 'error',
-      credentials: 'omit',
+      redirect: 'manual',
+      credentials: 'same-origin',
     }),
   );
 });
 
-test('does not query usage with credentials for another WebDAV host', async () => {
-  settings.webdav = {
-    serverUrl: 'https://elsewhere.example/dav',
-    username: 'reader',
-    password: 'test',
-  };
-  const fetchMock = vi.fn();
+test('reports missing server configuration without requesting WebDAV settings', async () => {
+  const fetchMock = vi.fn(async () =>
+    Response.json({ error: 'credentials_required' }, { status: 503 }),
+  );
   vi.stubGlobal('fetch', fetchMock);
   render(<R2UsageButton />);
   fireEvent.click(screen.getByRole('button', { name: 'R2 用量' }));
-  expect(await screen.findByText(/配置本站的 \/dav/)).toBeTruthy();
-  expect(fetchMock).not.toHaveBeenCalled();
+  expect(await screen.findByText(/未配置 R2 访问保护/)).toBeTruthy();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
 });

@@ -11,11 +11,13 @@ const scroller = vi.hoisted(() => ({ initialized: true }));
 // render would rerun the dialog's effects).
 const store = vi.hoisted(() => ({
   activeSettingsItemId: null as string | null,
+  requestedPanel: null as string | null,
   actions: {
     setFontPanelView: vi.fn(),
     setSettingsDialogOpen: vi.fn(),
     setActiveSettingsItemId: vi.fn(),
     setRequestedPanel: vi.fn(),
+    setRequestedSubPage: vi.fn(),
   },
 }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: env }) }));
@@ -27,7 +29,11 @@ vi.mock('@/components/command-palette', () => ({ useCommandPalette: () => ({ ope
 vi.mock('@/components/Dropdown', () => ({ default: () => null }));
 vi.mock('@/components/settings/DialogMenu', () => ({ default: () => null }));
 vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: () => ({ ...store.actions, activeSettingsItemId: store.activeSettingsItemId }),
+  useSettingsStore: () => ({
+    ...store.actions,
+    activeSettingsItemId: store.activeSettingsItemId,
+    requestedPanel: store.requestedPanel,
+  }),
 }));
 vi.mock('@/components/Dialog', () => ({
   default: ({ children, header }: { children: ReactNode; header: ReactNode }) => (
@@ -58,7 +64,9 @@ vi.mock('@/components/settings/ControlPanel', () => ({ default: () => null }));
 vi.mock('@/components/settings/TTSPanel', () => ({ default: () => null }));
 vi.mock('@/components/settings/LangPanel', () => ({ default: () => null }));
 vi.mock('@/components/settings/AIPanel', () => ({ default: () => null }));
-vi.mock('@/components/settings/IntegrationsPanel', () => ({ default: () => null }));
+vi.mock('@/components/settings/IntegrationsPanel', () => ({
+  default: () => <p data-testid='integrations-panel'>Integrations UI</p>,
+}));
 vi.mock('@/components/settings/MiscPanel', () => ({ default: () => null }));
 
 const { default: SettingsDialog, resetSettingsScrollPosition } = await import(
@@ -81,6 +89,8 @@ afterEach(() => {
   cleanup();
   resetSettingsScrollPosition();
   store.activeSettingsItemId = null;
+  store.requestedPanel = null;
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   document.documentElement.removeAttribute('data-eink');
 });
@@ -244,4 +254,15 @@ describe('Settings search result', () => {
       Element.prototype.scrollIntoView = original;
     }
   });
+});
+
+it('OpenRead omits Integrations even when an old bookmark or setting requests it', () => {
+  vi.stubEnv('NEXT_PUBLIC_OPENREAD_WORKERS', '1');
+  store.requestedPanel = 'Integrations';
+  localStorage.setItem('lastConfigPanel', 'Integrations');
+  render(<SettingsDialog bookKey='' />);
+  expect(screen.queryByTestId('integrations-panel')).toBeNull();
+  expect(screen.getByTestId('content')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Integrations' })).toBeNull();
+  expect(store.actions.setRequestedSubPage).toHaveBeenCalledWith(null);
 });

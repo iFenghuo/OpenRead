@@ -5,7 +5,7 @@ import { handleR2Usage } from './r2-usage.js';
 
 const req = (options = {}) => new Request('https://openread.example/api/openread/r2-usage', options);
 
-test('lists all completed objects across pages, including outside the DAV root', async () => {
+test('lists all completed objects across pages, without scoping to the library prefix', async () => {
   let calls = 0;
   const bucket = { list: async (opts) => {
     calls++;
@@ -16,8 +16,7 @@ test('lists all completed objects across pages, including outside the DAV root',
     assert.equal(opts.cursor, 'next');
     return { truncated: false, objects: [{ size: 1234 }, { size: 0 }] };
   }};
-  const response = await worker.fetch(req({ headers: { Authorization: 'Basic ' + btoa('reader:test') } }),
-    { WEBDAV_USER: 'reader', WEBDAV_PASS: 'test', BUCKET: bucket });
+  const response = await handleR2Usage(req(), bucket, () => {});
   assert.equal(response.status, 200);
   assert.match(response.headers.get('cache-control'), /no-store/);
   assert.deepEqual(await response.json(), { usedBytes: '1252', capacityLimitBytes: null, complete: true });
@@ -38,7 +37,7 @@ test('reports an empty bucket, and flags an intentionally bounded scan as partia
 test('does not scan without credentials and returns a clean error when listing fails', async () => {
   let called = false;
   const bucket = { list: async () => { called = true; }};
-  const denied = await worker.fetch(req(), { WEBDAV_USER: 'reader', WEBDAV_PASS: 'test', BUCKET: bucket });
+  const denied = await worker.fetch(req(), { OPENREAD_ACCESS_ISSUER: 'https://test.cloudflareaccess.com', OPENREAD_ACCESS_AUD: 'test-audience', BUCKET: bucket });
   assert.equal(denied.status, 401);
   assert.equal(denied.headers.get('www-authenticate'), null);
   assert.equal(called, false);

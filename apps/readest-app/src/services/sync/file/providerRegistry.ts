@@ -10,6 +10,7 @@
  * settings-UI phase). Drive builds itself from the env-baked client id + the
  * keychain token, so it needs no settings to construct.
  */
+import { createOpenReadR2Provider } from './openreadR2Provider';
 import type { FileSyncProvider } from './provider';
 import { withTransferLog } from './transferLog';
 import { buildBasePath, SYNC_LIBRARY_FILE } from './layout';
@@ -21,7 +22,7 @@ import { buildOneDriveProvider } from '@/services/sync/providers/onedrive/buildO
 import { buildICloudProvider } from '@/services/sync/providers/icloud/buildICloudProvider';
 import { createS3Provider } from '@/services/sync/providers/s3/S3Provider';
 
-export type FileSyncBackendKind = 'webdav' | 'gdrive' | 's3' | 'onedrive' | 'icloud';
+export type FileSyncBackendKind = 'openreadR2' | 'webdav' | 'gdrive' | 's3' | 'onedrive' | 'icloud';
 
 /** Minimal settings the registry reads to pick + build backends. */
 export interface FileSyncBackendsSettings {
@@ -57,6 +58,7 @@ const providerCacheKey = (
   kind: FileSyncBackendKind,
   settings: FileSyncBackendsSettings,
 ): string => {
+  if (kind === 'openreadR2') return kind;
   if (kind === 'webdav') {
     const w = settings.webdav;
     return `webdav:${w?.enabled}:${w?.serverUrl}:${w?.username}:${w?.password}:${w?.rootPath}`;
@@ -120,19 +122,21 @@ const getFileSyncProvider = async (
   const cached = providerCache.get(kind);
   if (cached?.key === key) return cached;
   const provider =
-    kind === 'webdav'
-      ? settings.webdav
-        ? createWebDAVProvider(settings.webdav)
-        : null
-      : kind === 's3'
-        ? settings.s3
-          ? createS3Provider(settings.s3)
+    kind === 'openreadR2'
+      ? createOpenReadR2Provider()
+      : kind === 'webdav'
+        ? settings.webdav
+          ? createWebDAVProvider(settings.webdav)
           : null
-        : kind === 'onedrive'
-          ? await buildOneDriveProvider()
-          : kind === 'icloud'
-            ? await buildICloudProvider()
-            : await buildGoogleDriveProvider();
+        : kind === 's3'
+          ? settings.s3
+            ? createS3Provider(settings.s3)
+            : null
+          : kind === 'onedrive'
+            ? await buildOneDriveProvider()
+            : kind === 'icloud'
+              ? await buildICloudProvider()
+              : await buildGoogleDriveProvider();
   if (!provider) return null;
   const entry = { key, provider, logged: withTransferLog(provider, kind) };
   providerCache.set(kind, entry);

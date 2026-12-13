@@ -61,6 +61,7 @@ export const withCloudProviderEnabled = (
   if (kind === 'readest') {
     return withReadestCloudChoice(settings, enabled);
   }
+  if (kind === 'openreadR2') return settings;
   const key = settingsKeyForBackend(kind);
   const slice = settings[key];
   const activating = enabled && !slice?.enabled;

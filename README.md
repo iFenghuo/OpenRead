@@ -3,15 +3,16 @@
 
 [在 Cloudflare 部署已有 fork](https://dash.cloudflare.com/?to=/:account/workers-and-pages)
 
-这是面向个人书库的 Cloudflare Web/PWA 构建。先在 GitHub Fork 本仓库一次，再从上面的 Cloudflare 入口导入你自己的 fork，不会额外创建 GitHub 仓库。Worker 只关联所选 fork；上游更新先同步到 fork，生产分支更新后 Cloudflare 才重新部署。此版本不使用 Readest 账号或后端；本地功能和自带服务配置不要求会员。用同一组 WebDAV 凭证的设备共享数据，请保留独立备份。
+OpenRead 是 Readest 的 Web/PWA 自部署 fork，只提供 Cloudflare Workers 构建，不提供原生 App。自部署版不使用 Readest 官方后端、账号或付费体系，也不需要在设备上设置 WebDAV 和集成。浏览器通过同站 Worker 读写私有 R2：书籍、书库、阅读进度和笔记在获准访问的设备间共享。
 
-1. 开通 R2，创建或复用私有桶 `openreadest-sync`。在 Workers 和 Pages 选择「创建应用程序 → 从 GitHub 导入现有仓库」，选自己的 fork 和生产分支（通常是 `main`）。默认 Worker 名称为 `openread-1`，与根目录 `wrangler.toml` 一致。
-2. 根目录用 `/`，构建命令留空，部署命令用 `npx wrangler deploy`，构建变量设置 `SKIP_DEPENDENCY_INSTALL=true`，让仓库配置先拉取 Git 子模块，再用 pnpm 构建静态页面。使用 Node.js 24、pnpm 11.1.1。部署后确认 `BUCKET` 绑定到 R2，`ASSETS` 绑定到静态资源。
-3. 在 Worker 的 Settings → Variables and Secrets 添加运行时密钥 `WEBDAV_USER` 和 `WEBDAV_PASS`，保存并部署。用户名不要含冒号。不要把凭证填入公开构建变量。
-4. 在每台设备的设置 → 集成 → WebDAV 填写 `https://你的域名/dav` 和上述凭证。根路径用 `/`；首次手动同步后再在其他设备拉取。
-5. 访问 `https://你的域名/logs`（需要 WebDAV 凭证）查看最近的 WebDAV 错误；不收集浏览器上报。大文件受 Cloudflare 套餐上传限制；单份书库索引或单本书的同步元数据限 5 MiB。更新后请刷新所有 OpenRead 客户端；旧页面不会覆盖书库索引和阅读进度。关闭应用前等同步完成。自动同步不清除 R2 中已删除书目的文件；确需释放空间时，从 WebDAV 存储管理入口明确删除远端文件。
+1. 开通 R2，创建或复用私有桶 `openreadest-sync`。在 Workers 和 Pages 选择「创建应用程序 → 从 GitHub 导入现有仓库」，选择自己的 fork 与分支。默认 Worker 名称为 `openread-1`，与根目录 `wrangler.toml` 一致。
+2. 根目录用 `/`，构建命令留空，部署命令用 `npx wrangler deploy`，构建变量设置 `SKIP_DEPENDENCY_INSTALL=true`。部署后确认 `BUCKET` 和 `ASSETS` 绑定正确。不要公开 R2 桶。
+3. 给站点配置 [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)，策略只允许自己的身份。将 Access 团队地址（如 `https://team.cloudflareaccess.com`）和该应用的 Audience 标签分别填入 Worker 运行时变量 `OPENREAD_ACCESS_ISSUER`、`OPENREAD_ACCESS_AUD`。Worker 会验证 Access 签发的凭证；未配置时云端书库不会开放。
+4. 刷新旧版页面，进入站点后上传书籍，在另一台同样通过 Access 的设备打开同一站点即可拉取。关闭前等同步完成。自动同步不会物理删除 R2 中的书籍；请保留独立备份。旧 R2 存储路径保留，不需要迁桶。
 
-本地构建需先运行 `git submodule update --init packages/foliate-js packages/simplecc-wasm packages/js-mdict packages/qcms apps/readest-app/src-tauri/plugins/tauri-plugin-turso`，再运行 `pnpm install && pnpm --filter readest-app build:openread`。下面保留上游文档。
+本地构建需先运行 `git submodule update --init packages/foliate-js packages/simplecc-wasm packages/js-mdict packages/qcms apps/readest-app/src-tauri/plugins/tauri-plugin-turso`，再运行 `pnpm install && pnpm --filter readest-app build:openread`。
+
+下面是上游 Readest 的文档；其中的原生下载、官方后端与付费项目不属于 OpenRead。
 
 ---
 

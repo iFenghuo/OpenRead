@@ -28,7 +28,7 @@ self.addEventListener('fetch', (event) => {
   if (
     process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' &&
     url.origin === self.location.origin &&
-    (/^\/(dav|logs)(\/|$)/.test(url.pathname) || url.pathname === '/api/openread/r2-usage')
+    (/^\/(dav|logs)(\/|$)/.test(url.pathname) || url.pathname.startsWith('/api/openread/'))
   ) {
     event.stopImmediatePropagation();
   }

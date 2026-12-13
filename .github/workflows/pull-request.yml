@@ -33,7 +33,7 @@ jobs:
   # running both there would build and push the same paths twice.
   nix_flake_check:
     needs: gate
-    if: github.event_name == 'pull_request'
+    if: github.repository == 'readest/readest' && (github.event_name == 'pull_request')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -55,6 +55,7 @@ jobs:
   # PRs that don't touch the Rust backend. The job still runs and reports
   # success so it stays green as a required check.
   rust_lint:
+    if: github.repository == 'readest/readest'
     needs: gate
     runs-on: ubuntu-latest
     # pull-requests: read lets dorny/paths-filter list a PR's changed files
@@ -124,6 +125,7 @@ jobs:
   # libs by the release workflow. Before this job it had no PR-time CI at
   # all. Paths-filtered like rust_lint so most PRs skip the toolchain install.
   koplugin_rust_lint:
+    if: github.repository == 'readest/readest'
     needs: gate
     runs-on: ubuntu-latest
     # pull-requests: read lets dorny/paths-filter list a PR's changed files
@@ -404,6 +406,7 @@ jobs:
   # changed. Frontend-only PRs are covered by the web build/test jobs. The job
   # still runs and reports success so it stays green as a required check.
   build_tauri_app:
+    if: github.repository == 'readest/readest'
     needs: gate
     runs-on: ubuntu-latest
     # pull-requests: read lets dorny/paths-filter list a PR's changed files

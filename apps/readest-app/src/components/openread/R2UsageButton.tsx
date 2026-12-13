@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MdStorage } from 'react-icons/md';
 import Dialog from '@/components/Dialog';
-import { useSettingsStore } from '@/store/settingsStore';
-import { formatBytes, isR2Usage, localDavAuthorization, type R2Usage } from './r2Usage';
+import { formatBytes, isR2Usage, type R2Usage } from './r2Usage';
 
 const labels = {
   zh: {
@@ -13,8 +12,8 @@ const labels = {
     unlimited: '无限制',
     atLeast: '至少 ',
     loading: '正在读取用量…',
-    needsSetup: '请先在「设置 → 集成 → WebDAV」配置本站的 /dav 地址和凭证。',
-    auth: 'WebDAV 凭证不正确，请在设置中检查。',
+    needsSetup: '站点管理员还未配置 R2 访问保护。',
+    auth: '请重新打开本站并通过 Cloudflare Access 验证。',
     unavailable: '暂时无法读取桶用量，请重试。',
     refresh: '刷新',
     caption: '按桶中已完成的对象统计，不等于账单用量。',
@@ -27,9 +26,8 @@ const labels = {
     unlimited: 'Unlimited',
     atLeast: 'At least ',
     loading: 'Reading usage…',
-    needsSetup:
-      'Configure this site’s /dav URL and credentials under Settings → Integrations → WebDAV.',
-    auth: 'Check the WebDAV credentials in Settings.',
+    needsSetup: 'The site administrator has not set up R2 access protection.',
+    auth: 'Reopen this site and sign in through Cloudflare Access.',
     unavailable: 'Could not read bucket usage. Please try again.',
     refresh: 'Refresh',
     caption: 'Counts completed objects in this bucket, not billable usage.',
@@ -43,18 +41,12 @@ export default function R2UsageButton() {
   const { i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? 'en';
   const copy = /^zh(?:-|$)/i.test(locale) ? labels.zh : labels.en;
-  const webdav = useSettingsStore((s) => s.settings.webdav);
   const [open, setOpen] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [state, setState] = useState<UsageState>('loading');
 
   useEffect(() => {
     if (!open) return;
-    const authorization = localDavAuthorization(webdav, window.location.origin);
-    if (!authorization) {
-      setState('needsSetup');
-      return;
-    }
     const controller = new AbortController();
     let active = true;
     const timer = setTimeout(() => controller.abort(), 12000);
@@ -62,15 +54,23 @@ export default function R2UsageButton() {
     void (async () => {
       try {
         const response = await fetch('/api/openread/r2-usage', {
-          headers: { Authorization: authorization },
           cache: 'no-store',
-          credentials: 'omit',
-          redirect: 'error',
+          credentials: 'same-origin',
+          redirect: 'manual',
           signal: controller.signal,
         });
         const result: unknown = response.ok ? await response.json() : null;
         if (active) {
-          setState(response.status === 401 ? 'auth' : isR2Usage(result) ? result : 'unavailable');
+          setState(
+            response.type === 'opaqueredirect' || [401, 403].includes(response.status)
+              ? 'auth'
+              : response.status === 503 &&
+                  (await response.json().catch(() => null))?.error === 'credentials_required'
+                ? 'needsSetup'
+                : isR2Usage(result)
+                  ? result
+                  : 'unavailable',
+          );
         }
       } catch {
         if (active) setState('unavailable');
@@ -83,7 +83,7 @@ export default function R2UsageButton() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [open, refresh, webdav]);
+  }, [open, refresh]);
 
   return (
     <>

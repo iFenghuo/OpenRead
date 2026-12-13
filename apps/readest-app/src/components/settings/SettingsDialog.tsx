@@ -67,6 +67,7 @@ type TabConfig = {
 
 const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const _ = useTranslation();
+  const openReadWorkers = process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1';
   const { appService } = useEnv();
   const closeIconSize = useResponsiveSize(16);
   const [isRtl] = useState(() => getDirFromUILanguage() === 'rtl');
@@ -81,6 +82,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
     setActiveSettingsItemId,
     requestedPanel,
     setRequestedPanel,
+    setRequestedSubPage,
   } = useSettingsStore();
   const { open: openCommandPalette } = useCommandPalette();
 
@@ -136,7 +138,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
       icon: IoAccessibilityOutline,
       label: _('Custom'),
     },
-  ] as TabConfig[];
+  ].filter((tab) => !openReadWorkers || tab.tab !== 'Integrations') as TabConfig[];
 
   const [activePanel, setActivePanel] = useState<SettingsPanelType>(() => {
     // Deep-link: if a caller asked for a specific panel before opening the
@@ -278,6 +280,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   // opening the dialog again.
   useEffect(() => {
     if (requestedPanel) setRequestedPanel(null);
+    if (openReadWorkers && requestedPanel === 'Integrations') setRequestedSubPage(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -340,6 +343,10 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
     if (!activeSettingsItemId) return;
 
     const targetPanel = getSettingsItemPanel(activeSettingsItemId);
+    if (openReadWorkers && targetPanel === 'Integrations') {
+      setActiveSettingsItemId(null);
+      return;
+    }
     if (targetPanel && targetPanel !== activePanel) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- panel switch based on external navigation is intended
       setActivePanel(targetPanel);
@@ -375,7 +382,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
       clearTimeout(timeoutId);
       observer?.disconnect();
     };
-  }, [activeSettingsItemId, activePanel, setActiveSettingsItemId]);
+  }, [activeSettingsItemId, activePanel, openReadWorkers, setActiveSettingsItemId]);
 
   useEffect(() => {
     setFontPanelView('main-fonts');
@@ -618,7 +625,7 @@ const SettingsDialog: React.FC<{ bookKey: string }> = ({ bookKey }) => {
             />
           )}
           {activePanel === 'AI' && <AIPanel />}
-          {activePanel === 'Integrations' && <IntegrationsPanel />}
+          {!openReadWorkers && activePanel === 'Integrations' && <IntegrationsPanel />}
           {activePanel === 'Custom' && (
             <MiscPanel
               bookKey={bookKey}

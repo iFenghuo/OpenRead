@@ -21,7 +21,7 @@ export type CloudSyncProviderKind = 'readest' | FileSyncBackendKind;
 /** Settings slice key for a third-party backend kind. */
 export const settingsKeyForBackend = (
   kind: FileSyncBackendKind,
-): 'webdav' | 'googleDrive' | 's3' | 'onedrive' | 'icloud' =>
+): 'webdav' | 'googleDrive' | 's3' | 'onedrive' | 'icloud' | 'openreadR2' =>
   kind === 'gdrive' ? 'googleDrive' : kind;
 
 /** Providers whose saved connection the Integrations page can Forget (#7799). */
@@ -55,17 +55,19 @@ export const withConnectionForgotten = (
 
 /** Human-readable provider name (product names — deliberately untranslated). */
 export const cloudProviderDisplayName = (kind: CloudSyncProviderKind): string =>
-  kind === 'gdrive'
-    ? 'Google Drive'
-    : kind === 'webdav'
-      ? 'WebDAV'
-      : kind === 's3'
-        ? 'S3'
-        : kind === 'onedrive'
-          ? 'OneDrive'
-          : kind === 'icloud'
-            ? 'iCloud'
-            : 'Readest Cloud';
+  kind === 'openreadR2'
+    ? 'OpenRead R2'
+    : kind === 'gdrive'
+      ? 'Google Drive'
+      : kind === 'webdav'
+        ? 'WebDAV'
+        : kind === 's3'
+          ? 'S3'
+          : kind === 'onedrive'
+            ? 'OneDrive'
+            : kind === 'icloud'
+              ? 'iCloud'
+              : 'Readest Cloud';
 
 /**
  * The third-party backends the user has switched on, in a STABLE order that
@@ -74,6 +76,7 @@ export const cloudProviderDisplayName = (kind: CloudSyncProviderKind): string =>
 export const getEnabledFileSyncBackends = (
   settings: SystemSettings | null | undefined,
 ): FileSyncBackendKind[] => {
+  if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1') return ['openreadR2'];
   const enabled: FileSyncBackendKind[] = [];
   if (settings?.webdav?.enabled) enabled.push('webdav');
   if (settings?.googleDrive?.enabled) enabled.push('gdrive');

@@ -14,8 +14,16 @@ afterEach(() => {
 test('only the Cloudflare self-hosted build bypasses the local file-sync plan gate', async () => {
   vi.stubEnv('NEXT_PUBLIC_OPENREAD_WORKERS', '1');
   const { isCloudSyncAllowed } = await import('@/utils/access');
-  const { isReadestCloudEnabled } = await import('@/services/sync/cloudSyncProvider');
+  const { isReadestCloudEnabled, getActiveFileSyncBackends } = await import(
+    '@/services/sync/cloudSyncProvider'
+  );
   expect(isCloudSyncAllowed('free', false)).toBe(true);
+  expect(
+    getActiveFileSyncBackends({
+      webdav: { enabled: true },
+      s3: { enabled: true },
+    } as never),
+  ).toEqual(['openreadR2']);
   expect(isReadestCloudEnabled({ readestCloud: { enabled: true } } as never)).toBe(false);
 });
 

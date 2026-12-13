@@ -72,6 +72,7 @@ const ICONS: Record<ConnectorId, React.ElementType> = {
   webdav: RiCloudLine,
   gdrive: RiGoogleLine,
   s3: RiDatabase2Line,
+  openreadR2: RiDatabase2Line,
   onedrive: RiMicrosoftLine,
   icloud: RiAppleLine,
 };

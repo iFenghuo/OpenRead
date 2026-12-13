@@ -170,7 +170,16 @@ export const useFileSync = (bookKey: string) => {
   // Per-backend settings slice + strategy helpers, replacing the old single
   // `providerSettings` / `allowPush` / `allowPull`.
   const sliceFor = useCallback(
-    (kind: FileSyncBackendKind) => settings[settingsKeyForBackend(kind)],
+    (kind: FileSyncBackendKind) =>
+      kind === 'openreadR2'
+        ? {
+            ...settings.openreadR2,
+            syncBooks: true,
+            syncProgress: true,
+            syncNotes: true,
+            strategy: 'silent' as const,
+          }
+        : settings[settingsKeyForBackend(kind)],
     [settings],
   );
   const allowsPush = useCallback(
@@ -219,6 +228,9 @@ export const useFileSync = (bookKey: string) => {
         // branch's settings slice type intact; `next[key] = { ...slice, ts }`
         // does not typecheck when `key` is a union of literal keys.
         switch (kind) {
+          case 'openreadR2':
+            next = { ...next, openreadR2: { ...next.openreadR2, lastSyncedAt: ts } };
+            break;
           case 'webdav':
             next = { ...next, webdav: { ...next.webdav, lastSyncedAt: ts } };
             break;

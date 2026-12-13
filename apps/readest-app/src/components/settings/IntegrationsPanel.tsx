@@ -541,7 +541,14 @@ const IntegrationsPanel: React.FC = () => {
       </div>
     );
   if (subPage === 'data-flow')
-    return <DataFlowPage onBack={() => setSubPage(null)} onOpenSettings={setSubPage} />;
+    return (
+      <DataFlowPage
+        onBack={() => setSubPage(null)}
+        onOpenSettings={(id) => {
+          if (id !== 'openreadR2') setSubPage(id);
+        }}
+      />
+    );
 
   if (subPage === 'send' && process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] !== '1')
     return (
