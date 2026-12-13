@@ -1,6 +1,6 @@
-import { isDemoBook } from '@/services/demoBooks';
-('use client');
+'use client';
 
+import { isDemoBook } from '@/services/demoBooks';
 import BookshelvesDialog from './components/BookshelvesDialog';
 
 import clsx from 'clsx';
