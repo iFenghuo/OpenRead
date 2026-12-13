@@ -1,9 +1,9 @@
-name = "my-readest"
+name = "openread-1"
 main = "cf-worker.js"
 compatibility_date = "2026-12-13"
 
 [build]
-command = "git submodule update --init packages/foliate-js packages/simplecc-wasm packages/js-mdict packages/qcms apps/readest-app/src-tauri/plugins/tauri-plugin-turso && pnpm install --frozen-lockfile && NODE_OPTIONS=--max-old-space-size=8192 pnpm --filter readest-app build"
+command = "git submodule update --init packages/foliate-js packages/simplecc-wasm packages/js-mdict packages/qcms apps/readest-app/src-tauri/plugins/tauri-plugin-turso && pnpm install --frozen-lockfile && GOMEMLIMIT=4096MiB GOMAXPROCS=2 NODE_OPTIONS=--max-old-space-size=4608 pnpm --filter readest-app build"
 
 [assets]
 directory = "./apps/readest-app/out"

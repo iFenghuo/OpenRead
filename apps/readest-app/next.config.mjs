@@ -51,6 +51,9 @@ const nextConfig = {
   },
   devIndicators: false,
   experimental: {
+    // [CF-FORK] Release each compiler before type checking on 8 GB Workers Builds.
+    webpackBuildWorker: true,
+    webpackMemoryOptimizations: true,
     // Dev caching is on by default since Next 16.1. We deliberately turn OFF
     // Turbopack's build cache, which Next 16.4 enables by default: a build
     // interrupted mid-compile leaves a partial cache that the next build
