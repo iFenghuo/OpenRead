@@ -80,6 +80,8 @@ async function accessObject(req, b, k) {
       if (!o) return reply(404, 'File not found');
       return reply(200, o.body, {
         ETag: o.httpEtag,
+        // Edge response compression can weaken HTTP ETag. Keep the R2 write token intact.
+        'X-OpenRead-Object-Version': o.httpEtag,
         'Content-Length': String(o.size),
         'Content-Type': o.httpMetadata?.contentType || 'application/octet-stream',
         'Last-Modified': o.uploaded.toUTCString(),

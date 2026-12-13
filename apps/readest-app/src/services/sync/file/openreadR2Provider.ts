@@ -75,7 +75,8 @@ export function createOpenReadR2Provider(): VersionedProvider {
     },
     async readVersionedText(path) {
       const response = await request(path, {}, true);
-      const etag = response.headers.get('ETag');
+      // The HTTP ETag can be weakened by transport compression at the Cloudflare edge.
+      const etag = response.headers.get('X-OpenRead-Object-Version') ?? response.headers.get('ETag');
       if (response.ok && !etag) throw new FileSyncError('Missing OpenRead object version');
       return { text: response.ok ? await response.text() : null, etag, conditional: true };
     },

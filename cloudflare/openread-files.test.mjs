@@ -45,6 +45,7 @@ test('private R2 routes store books, restore progress and reject stale or unauth
   const first = await fetchWorker(progress);
   const version = first.headers.get('ETag');
   assert.ok(version);
+  assert.equal(first.headers.get('X-OpenRead-Object-Version'), version);
   assert.equal(await first.text(), '{"chapter":1}');
   assert.equal((await fetchWorker(progress, {
     method: 'PUT', body: '{"chapter":2}', headers: { 'If-Match': version },
