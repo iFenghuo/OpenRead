@@ -10,6 +10,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isDev = process.env['NODE_ENV'] === 'development';
 const appPlatform = process.env['NEXT_PUBLIC_APP_PLATFORM'];
 const openReadWorkers = process.env['OPENREAD_WORKERS_BUILD'] === '1';
+const openReadSource = openReadWorkers ? openReadSourceUrl(__dirname) : undefined;
+if (openReadWorkers) console.info('[OpenRead] Source for this build:', openReadSource);
 
 if (isDev) {
   const { initOpenNextCloudflareForDev } = await import('@opennextjs/cloudflare');
@@ -34,7 +36,7 @@ const nextConfig = {
         trailingSlash: true,
         env: {
           NEXT_PUBLIC_OPENREAD_WORKERS: '1',
-          NEXT_PUBLIC_OPENREAD_SOURCE_URL: openReadSourceUrl(__dirname),
+          NEXT_PUBLIC_OPENREAD_SOURCE_URL: openReadSource,
           // Reuse upstream's self-hosted entitlement, not a hosted account plan.
           NEXT_PUBLIC_SELF_HOSTED: 'true',
           NEXT_PUBLIC_SUPABASE_URL: 'https://disabled.invalid',

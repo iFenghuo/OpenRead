@@ -16,12 +16,18 @@ function githubRepository(value = '') {
   }
 }
 
+function gitRevision(value = '') {
+  const revision = value.trim();
+  return /^[0-9a-f]{40}$/i.test(revision) && !/^0{40}$/.test(revision)
+    ? revision.toLowerCase()
+    : null;
+}
+
 export function resolveOpenReadSourceUrl(repo, revision) {
   const repository = githubRepository(repo);
   if (!repository) return defaultRepository;
-  return /^[0-9a-f]{40}$/i.test(revision ?? '')
-    ? repository + '/tree/' + revision.toLowerCase()
-    : repository;
+  const commit = gitRevision(revision);
+  return commit ? repository + '/tree/' + commit : repository;
 }
 
 export function openReadSourceUrl(cwd, env = process.env) {
@@ -32,8 +38,13 @@ export function openReadSourceUrl(cwd, env = process.env) {
       return '';
     }
   };
-  return resolveOpenReadSourceUrl(
-    env['OPENREAD_SOURCE_REPOSITORY'] || git('config', '--get', 'remote.origin.url'),
-    env['WORKERS_CI_COMMIT_SHA'] || git('rev-parse', 'HEAD'),
-  );
+  const configuredRepo = githubRepository(env['OPENREAD_SOURCE_REPOSITORY']);
+  const origin = githubRepository(git('config', '--get', 'remote.origin.url'));
+  // The checkout is the code being built. Use CI metadata only if Git isn't available.
+  const revision = gitRevision(git('rev-parse', '--verify', 'HEAD'))
+    ?? gitRevision(env['WORKERS_CI_COMMIT_SHA']);
+  if (configuredRepo && !revision) {
+    throw new Error('OpenRead: no source commit for the configured repository');
+  }
+  return resolveOpenReadSourceUrl(configuredRepo ?? origin ?? undefined, revision ?? undefined);
 }
