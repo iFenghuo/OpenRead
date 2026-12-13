@@ -1,4 +1,4 @@
-name = "openread-1"
+name = "openread-r2-test"
 main = "cf-worker.js"
 compatibility_date = "2026-12-13"
 
@@ -13,11 +13,11 @@ html_handling = "auto-trailing-slash"
 
 [[r2_buckets]]
 binding = "BUCKET"
-bucket_name = "openreadest-sync"
+bucket_name = "openread-r2-test"
 
 [[ratelimits]]
 name = "OPENREAD_UNLOCK_LIMIT"
-namespace_id = "41201301"
+namespace_id = "41201302"
 
 [ratelimits.simple]
 limit = 10
