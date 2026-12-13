@@ -4,6 +4,9 @@ import worker from '../cf-worker.js';
 import { call, fixture as authFixture, login } from './openread-auth-fixture.mjs';
 import { handleR2Usage } from './r2-usage.js';
 
+const small = 'a'.repeat(32);
+const large = 'b'.repeat(32);
+
 const req = (options = {}) => new Request('https://openread.example/api/openread/r2-usage', options);
 
 test('lists all completed objects across pages, without scoping to the library prefix', async () => {
@@ -12,15 +15,15 @@ test('lists all completed objects across pages, without scoping to the library p
     calls++;
     if (!opts.cursor) {
       assert.equal(opts.prefix, undefined);
-      return { truncated: true, cursor: 'next', objects: [{ size: 18 }] };
+      return { truncated: true, cursor: 'next', objects: [{ key: 'Readest/library.json', size: 18 }, { key: `Readest/books/${small}/a.epub`, size: 12 }] };
     }
     assert.equal(opts.cursor, 'next');
-    return { truncated: false, objects: [{ size: 1234 }, { size: 0 }] };
+    return { truncated: false, objects: [{ key: `Readest/books/${large}/b.epub`, size: 1234 }, { key: `Readest/books/${small}/cover.png`, size: 4 }, { key: 'misc', size: 0 }] };
   }};
   const response = await handleR2Usage(req(), bucket, () => {});
   assert.equal(response.status, 200);
   assert.match(response.headers.get('cache-control'), /no-store/);
-  assert.deepEqual(await response.json(), { usedBytes: '1252', capacityLimitBytes: null, complete: true });
+  assert.deepEqual(await response.json(), { usedBytes: '1268', capacityLimitBytes: null, complete: true, bookBytes: {[small]:'16',[large]:'1234'} });
   assert.equal(calls, 2);
 });
 
@@ -31,7 +34,7 @@ test('reports an empty bucket, and flags an intentionally bounded scan as partia
   const partial = await handleR2Usage(req(), { list: async () => ({
     objects: [{ size: 2 }], cursor: String(++pages), truncated: true,
   }) }, () => {});
-  assert.deepEqual(await partial.json(), { usedBytes: '100', capacityLimitBytes: null, complete: false });
+  assert.deepEqual(await partial.json(), { usedBytes: '100', capacityLimitBytes: null, complete: false, bookBytes: {} });
   assert.equal(pages, 50);
 });
 

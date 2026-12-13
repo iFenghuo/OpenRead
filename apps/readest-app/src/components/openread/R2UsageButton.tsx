@@ -1,36 +1,48 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MdStorage } from 'react-icons/md';
 import Dialog from '@/components/Dialog';
-import { formatBytes, isR2Usage, type R2Usage } from './r2Usage';
+import { useLibraryStore } from '@/store/libraryStore';
+import { formatBytes, getBookUsageRows, isR2Usage, type R2Usage } from './r2Usage';
 
 const labels = {
   zh: {
-    title: 'R2 用量',
+    title: '用量',
     used: '已使用',
-    capacity: '容量上限',
-    unlimited: '无限制',
+    capacity: '桶容量上限',
+    unlimited: '无硬上限',
+    allowance: '标准存储免费额度',
+    allowanceAmount: '每账户每月 10 GB-month',
+    perBook: '每本书的占用',
+    perBookNote: '含书籍文件、封面和阅读数据，按占用从大到小排列。',
+    noBooks: '当前书架没有可显示的用量记录。',
     atLeast: '至少 ',
     loading: '正在读取用量…',
     needsSetup: '站点管理员还未配置访问密钥。',
     auth: '请使用管理员提供的访问链接重新验证。',
     unavailable: '暂时无法读取桶用量，请重试。',
     refresh: '刷新',
-    caption: '按桶中已完成的对象统计，不等于账单用量。',
+    caption: '超出免费额度按量计费。这里显示当前桶占用，不是账户账单用量。',
     partial: '对象较多，当前只显示已扫描部分的用量。',
   },
   en: {
-    title: 'R2 usage',
+    title: 'Storage usage',
     used: 'Storage used',
     capacity: 'Bucket capacity',
-    unlimited: 'Unlimited',
+    unlimited: 'No hard limit',
+    allowance: 'Standard storage free tier',
+    allowanceAmount: '10 GB-month per account per month',
+    perBook: 'Storage by book',
+    perBookNote: 'Includes the book file, cover, and reading data. Largest first.',
+    noBooks: 'No cloud storage usage records for books on this shelf.',
     atLeast: 'At least ',
     loading: 'Reading usage…',
     needsSetup: 'The site administrator has not set up a site key.',
     auth: 'Reopen this site with the access link from your administrator.',
     unavailable: 'Could not read bucket usage. Please try again.',
     refresh: 'Refresh',
-    caption: 'Counts completed objects in this bucket, not billable usage.',
+    caption:
+      'Usage above the free tier is billed. This shows current bucket usage, not account billing usage.',
     partial: 'This bucket has many objects. Only the scanned portion is shown.',
   },
 };
@@ -44,6 +56,12 @@ export default function R2UsageButton() {
   const [open, setOpen] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [state, setState] = useState<UsageState>('loading');
+  const library = useLibraryStore((s) => s.library);
+  const sizes = typeof state === 'object' ? state.bookBytes : undefined;
+  const books = useMemo(
+    () => (open && sizes ? getBookUsageRows(library, sizes, locale) : []),
+    [open, library, sizes, locale],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -121,6 +139,10 @@ export default function R2UsageButton() {
                     : '—'}
                 </dd>
               </div>
+              <div className='flex justify-between gap-3'>
+                <dt>{copy.allowance}</dt>
+                <dd className='text-right'>{copy.allowanceAmount}</dd>
+              </div>
             </dl>
             <p className='text-base-content/70 text-xs' role='status'>
               {typeof state === 'string'
@@ -137,6 +159,30 @@ export default function R2UsageButton() {
             >
               {copy.refresh}
             </button>
+            {sizes && (
+              <section className='space-y-2' aria-label={copy.perBook}>
+                <h3 className='text-sm font-medium'>{copy.perBook}</h3>
+                <p className='text-base-content/70 text-xs'>{copy.perBookNote}</p>
+                {books.length ? (
+                  <ul className='max-h-[36vh] divide-y divide-base-200 overflow-y-auto sm:max-h-56'>
+                    {books.map(({ hash, title, size }) => (
+                      <li
+                        key={hash}
+                        className='flex items-start justify-between gap-3 py-2 text-sm'
+                      >
+                        <span className='min-w-0 break-words'>{title}</span>
+                        <span className='shrink-0 tabular-nums'>
+                          {typeof state === 'object' && !state.complete ? copy.atLeast : ''}
+                          {formatBytes(size, locale)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className='text-base-content/70 text-sm'>{copy.noBooks}</p>
+                )}
+              </section>
+            )}
           </div>
         )}
       </Dialog>
