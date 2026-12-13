@@ -6,13 +6,6 @@ import { PostHogProvider } from 'posthog-js/react';
 import { applyPostHogConsent, getTelemetryDecision } from '@/utils/telemetry';
 import { getAppVersion } from '@/utils/version';
 
-const posthogUrl =
-  process.env['NEXT_PUBLIC_POSTHOG_HOST'] ||
-  atob(process.env['NEXT_PUBLIC_DEFAULT_POSTHOG_URL_BASE64']!);
-const posthogKey =
-  process.env['NEXT_PUBLIC_POSTHOG_KEY'] ||
-  atob(process.env['NEXT_PUBLIC_DEFAULT_POSTHOG_KEY_BASE64']!);
-
 let initialized = false;
 
 /**
@@ -26,12 +19,20 @@ export const initPostHog = () => {
     process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' ||
     initialized ||
     typeof window === 'undefined' ||
-    process.env['NODE_ENV'] !== 'production' ||
-    !posthogKey
+    process.env['NODE_ENV'] !== 'production'
   ) {
     return;
   }
 
+  // OpenRead and static prerendering don't need Readest's hosted telemetry config.
+  const posthogKey =
+    process.env['NEXT_PUBLIC_POSTHOG_KEY'] ||
+    atob(process.env['NEXT_PUBLIC_DEFAULT_POSTHOG_KEY_BASE64']!);
+  if (!posthogKey) return;
+
+  const posthogUrl =
+    process.env['NEXT_PUBLIC_POSTHOG_HOST'] ||
+    atob(process.env['NEXT_PUBLIC_DEFAULT_POSTHOG_URL_BASE64']!);
   initialized = true;
   posthog.init(posthogKey, {
     api_host: posthogUrl,

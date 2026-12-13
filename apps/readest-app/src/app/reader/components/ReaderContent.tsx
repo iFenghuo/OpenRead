@@ -72,6 +72,18 @@ const NOTION_FLUSH_TIMEOUT_MS = 3000;
 // holds the old page on screen. The app may also serve the library at `/`.
 const libraryArrived = () => !!document.querySelector('.bookshelf');
 
+const tolerateOpenReadCacheQuota = (error: unknown, uploaded: boolean) => {
+  const cause = error instanceof Error ? (error.cause ?? error) : error;
+  if (
+    process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] !== '1' ||
+    !uploaded ||
+    (cause as DOMException | null)?.name !== 'QuotaExceededError'
+  ) {
+    throw error;
+  }
+  console.warn('OpenRead local reader cache is full', error);
+};
+
 const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ ids, settings }) => {
   const _ = useTranslation();
   const router = useRouter();
@@ -283,11 +295,21 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
       // can unload the document while a flush is still in flight, and losing
       // the reading position costs the user more than deferring a Notion push
       // (the push is idempotent and resumes on the next sync).
-      await saveConfig(envConfig, bookKey, config, settings);
-      // saveConfig defers the library.json write by up to 30s, and closing the
-      // last window quits the app on Windows/Linux before it lands: the shelf
-      // then shows the old progress on the next launch (#6623).
-      await flushPendingLibrarySave();
+      try {
+        await saveConfig(envConfig, bookKey, config, settings);
+        // saveConfig defers the library.json write by up to 30s, and closing the
+        // last window quits the app on Windows/Linux before it lands: the shelf
+        // then shows the old progress on the next launch (#6623).
+        await flushPendingLibrarySave();
+      } catch (error) {
+        // In OpenRead these are browser caches. R2 sync runs separately.
+        tolerateOpenReadCacheQuota(error, !!book.uploadedAt);
+      }
+      if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' && book.uploadedAt) {
+        // Start the pending R2 push while the book and its preview state are
+        // still present, but don't gate returning to the shelf on the network.
+        void eventDispatcher.dispatch('flush-openread-progress', { bookKey });
+      }
       await Promise.race([
         Promise.all([
           eventDispatcher.dispatch('flush-notion-sync', { bookKey }),
@@ -373,7 +395,14 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   const closeBooks = async (keepTTSAlive: boolean) => {
     const currentSettings = useSettingsStore.getState().settings;
     await Promise.all(bookKeys.map((key) => saveConfigAndCloseBook(key, keepTTSAlive)));
-    await saveSettings(envConfig, currentSettings);
+    try {
+      await saveSettings(envConfig, currentSettings);
+    } catch (error) {
+      tolerateOpenReadCacheQuota(
+        error,
+        bookKeys.length > 0 && bookKeys.every((key) => !!getBookData(key)?.book?.uploadedAt),
+      );
+    }
   };
 
   const handleCloseReaderToLibrary = async (event: CustomEvent): Promise<void> => {

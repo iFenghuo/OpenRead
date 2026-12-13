@@ -209,6 +209,37 @@ afterEach(() => {
   cleanup();
 });
 
+test('OpenRead closes with the final page queued for R2 without waiting or sending twice', async () => {
+  routing.backends = ['openreadR2'];
+  const { rerender, unmount } = renderHook(() => useFileSync('h1-view1'));
+  await waitFor(() => expect(pushBookConfig).toHaveBeenCalled());
+  pushBookConfig.mockClear();
+
+  const location = 'epubcfi(/6/12)';
+  bookDataState.config = { ...bookDataState.config, location, readingProgressUpdatedAt: 2 };
+  progressState.location = location;
+  rerender();
+
+  // Simulate a slow R2 transfer: leaving the reader must not wait for it.
+  let finish: (value: undefined) => void = () => {};
+  pushBookConfig.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+  try {
+    await eventDispatcher.dispatch('flush-openread-progress', { bookKey: 'other-view' });
+    expect(pushBookConfig).not.toHaveBeenCalled();
+
+    await eventDispatcher.dispatch('flush-openread-progress', { bookKey: 'h1-view1' });
+    expect(pushBookConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ hash: 'h1' }),
+      expect.objectContaining({ location, readingProgressUpdatedAt: 2 }),
+      expect.any(String),
+    );
+    unmount();
+    expect(pushBookConfig).toHaveBeenCalledTimes(1);
+  } finally {
+    finish(undefined);
+  }
+});
+
 describe('useFileSync across multiple backends (#5062)', () => {
   test('pulling from two backends chains the merges', async () => {
     // Only WebDAV sends a location. Google Drive contributes its own newer

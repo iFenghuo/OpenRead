@@ -730,6 +730,15 @@ export const useFileSync = (bookKey: string) => {
     };
   }, [bookKey, debouncedPush]);
 
+  useEffect(() => {
+    if (!openReadOnly) return;
+    const beforeClose = (event: CustomEvent) => {
+      if (event.detail?.bookKey === bookKey) debouncedPush.flush();
+    };
+    eventDispatcher.on('flush-openread-progress', beforeClose);
+    return () => eventDispatcher.off('flush-openread-progress', beforeClose);
+  }, [bookKey, debouncedPush, openReadOnly]);
+
   // Quietly catch up when the reader stays open through a disconnect.
   useEffect(() => {
     if (!openReadOnly) return;

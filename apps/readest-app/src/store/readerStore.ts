@@ -278,7 +278,8 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
         // A concurrent shelf sync or deletion takes precedence over the lookup.
         book = useLibraryStore.getState().getBookByHash(id);
         if (!book && remoteBook) {
-          await useLibraryStore.getState().updateBooks(envConfig, [remoteBook]);
+          // R2 already holds this row; a cold open only needs it in memory.
+          await useLibraryStore.getState().updateBooks(envConfig, [remoteBook], { skipSave: true });
           book = remoteBook;
         }
       }

@@ -18,7 +18,7 @@ OpenRead 基于 [Readest](https://github.com/readest/readest)，部署在自己�
 
 [![一键部署到 Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Finkzer0%2FOpenRead)
 
-首次部署可以点此按钮。Cloudflare 会在你的 GitHub 账户下新建一份仓库并连接 Worker。已有 fork 的话，走下面的手动构建，避免重复建仓库。
+首次部署可以点此按钮。Cloudflare 会在你的 GitHub 账户下新建一份仓库并连接 Worker。若新仓库没有复制子模块，构建时会自动下载锁定版本。已有 fork 的话，走下面的手动构建，避免重复建仓库。
 
 ### 二、手动构建
 
@@ -35,7 +35,7 @@ OpenRead 基于 [Readest](https://github.com/readest/readest)，部署在自己�
 ### 三、本地构建
 
 ```sh
-git submodule update --init packages/foliate-js packages/simplecc-wasm packages/js-mdict packages/qcms apps/readest-app/src-tauri/plugins/tauri-plugin-turso
+node scripts/prepare-openread-sources.mjs
 pnpm install --frozen-lockfile
 pnpm --filter readest-app build:openread
 ```

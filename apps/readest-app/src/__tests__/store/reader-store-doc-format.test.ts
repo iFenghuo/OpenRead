@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { md5 } from 'js-md5';
 
 import type { BookData } from '@/store/bookDataStore';
+import type { Book } from '@/types/book';
 
 vi.mock('@/store/bookDataStore', async () => {
   const { create } = await import('zustand');
@@ -16,8 +17,15 @@ vi.mock('@/store/settingsStore', () => {
 });
 vi.mock('@/store/libraryStore', () => {
   const { create } = require('zustand');
-  return { useLibraryStore: create(() => ({ library: [], getBookByHash: vi.fn() })) };
+  return {
+    useLibraryStore: create(() => ({
+      library: [],
+      getBookByHash: vi.fn(),
+      updateBooks: vi.fn(),
+    })),
+  };
 });
+vi.mock('@/services/sync/file/openreadCloudLibrary', () => ({ readOpenReadShelfBook: vi.fn() }));
 vi.mock('@/utils/misc', () => ({ uniqueId: vi.fn(() => 'uid') }));
 vi.mock('@/services/nav', () => ({ updateToc: vi.fn() }));
 vi.mock('@/utils/book', () => ({
@@ -40,6 +48,7 @@ import { useReaderStore } from '@/store/readerStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { DocumentLoader } from '@/libs/document';
+import { readOpenReadShelfBook } from '@/services/sync/file/openreadCloudLibrary';
 
 const book = { hash: 'stub', format: 'ABS', title: 'Streamed' };
 
@@ -114,4 +123,42 @@ describe('readerStore records the parsed document format', () => {
       vi.useRealTimers();
     }
   });
+});
+
+test('an OpenRead cold link only hydrates its already uploaded shelf row in memory', async () => {
+  vi.stubEnv('NEXT_PUBLIC_OPENREAD_WORKERS', '1');
+  try {
+    const hash = 'a'.repeat(32);
+    const key = `${hash}-cold`;
+    const remote = { hash, title: 'Already in R2', format: 'EPUB', uploadedAt: 2 } as Book;
+    const { getBookByHash, updateBooks } = useLibraryStore.getState();
+    vi.mocked(getBookByHash).mockReturnValue(undefined);
+    vi.mocked(readOpenReadShelfBook).mockResolvedValueOnce(remote);
+    vi.mocked(updateBooks).mockImplementationOnce(async (_env, _books, options) => {
+      if (!options?.skipSave) throw new DOMException('Local cache is full', 'QuotaExceededError');
+    });
+    const file = new File(['R2 EPUB'], 'cloud.epub');
+    vi.mocked(DocumentLoader).mockImplementation(function () {
+      return {
+        open: async () => ({
+          book: { metadata: { title: remote.title }, rendition: { layout: 'pre-paginated' } },
+          format: 'EPUB',
+        }),
+      };
+    } as never);
+    const appService = {
+      loadBookContent: vi.fn(async () => ({ file })),
+      resolveNativeBookFilePath: async () => null,
+      loadBookConfig: async () => ({ viewSettings: {}, updatedAt: 0 }),
+    };
+    const env = { getAppService: async () => appService } as never;
+
+    await useReaderStore.getState().initViewState(env, hash, key);
+
+    expect(updateBooks).toHaveBeenCalledWith(env, [remote], { skipSave: true });
+    expect(appService.loadBookContent).toHaveBeenCalledWith(remote);
+    expect(useReaderStore.getState().getViewState(key)?.loading).toBe(false);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

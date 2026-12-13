@@ -71,6 +71,6 @@ export async function safeSaveJSON(
     await fs.writeFile(filename, base, jsonData);
   } catch (error) {
     console.error(`Failed to save ${filename}:`, error);
-    throw new Error(`Failed to save ${filename}: ${error}`);
+    throw new Error(`Failed to save ${filename}: ${error}`, { cause: error });
   }
 }

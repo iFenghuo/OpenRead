@@ -161,12 +161,17 @@ describe('useFileSync data flow', () => {
     );
   }, 10000);
 
-  test('records a failed push', async () => {
+  test.each([
+    ['webdav', '0'],
+    ['openreadR2', '1'],
+  ])('records a failed push to %s', async (connector, openRead) => {
+    vi.stubEnv('NEXT_PUBLIC_OPENREAD_WORKERS', openRead);
     h.pushBookConfig.mockRejectedValue(new Error('507 Insufficient Storage'));
     renderHook(() => useFileSync('k'));
 
     await waitFor(() =>
       expect(readFlowState().entries.find((e) => e.error)).toMatchObject({
+        connector,
         direction: 'push',
         error: '507 Insufficient Storage',
       }),
