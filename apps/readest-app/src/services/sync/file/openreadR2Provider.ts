@@ -19,7 +19,7 @@ async function request(path: string, init: RequestInit = {}, allowMissing = fals
   if (response.ok || (allowMissing && response.status === 404)) return response;
   if (response.type === 'opaqueredirect' || [401, 403].includes(response.status)) {
     throw new FileSyncError(
-      'OpenRead Cloudflare Access authorization required',
+      'OpenRead site key verification required',
       'AUTH_FAILED',
       response.status,
     );

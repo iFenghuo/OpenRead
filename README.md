@@ -7,8 +7,9 @@ OpenRead 是 Readest 的 Web/PWA 自部署 fork，只提供 Cloudflare Workers �
 
 1. 开通 R2，创建或复用私有桶 `openreadest-sync`。在 Workers 和 Pages 选择「创建应用程序 → 从 GitHub 导入现有仓库」，选择自己的 fork 与分支。默认 Worker 名称为 `openread-1`，与根目录 `wrangler.toml` 一致。
 2. 根目录用 `/`，构建命令留空，部署命令用 `npx wrangler deploy`，构建变量设置 `SKIP_DEPENDENCY_INSTALL=true`。部署后确认 `BUCKET` 和 `ASSETS` 绑定正确。不要公开 R2 桶。
-3. 给站点配置 [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)，策略只允许自己的身份。将 Access 团队地址（如 `https://team.cloudflareaccess.com`）和该应用的 Audience 标签分别填入 Worker 运行时变量 `OPENREAD_ACCESS_ISSUER`、`OPENREAD_ACCESS_AUD`。Worker 会验证 Access 签发的凭证；未配置时云端书库不会开放。
-4. 刷新旧版页面，进入站点后上传书籍，在另一台同样通过 Access 的设备打开同一站点即可拉取。关闭前等同步完成。自动同步不会物理删除 R2 中的书籍；请保留独立备份。旧 R2 存储路径保留，不需要迁桶。
+3. 在 Cloudflare Worker 的 Settings → Variables and Secrets 添加 Secret `OPENREAD_SITE_KEY`，不要填到构建变量。使用随机生成的 24–128 位英文字母、数字、下划线或短横线；推荐 `openssl rand -hex 24`。不需要设置 Cloudflare Access。未配置密钥时站点和云书库都不开放。
+4. 用 `https://你的站点/#key=你的密钥` 打开。未验证的浏览器不带密钥或密钥错误时会看到错误页。验证后浏览器会从地址栏移除密钥并保存 7 天会话。不要在公开位置分享完整链接；更换 Worker 密钥会令现有会话失效。
+5. 验证后上传书籍，另一设备验证后打开同一站点即可拉取。关闭前等同步完成。自动同步不会物理删除 R2 中的书籍；请保留独立备份。旧 R2 存储路径保留，不需要迁桶。
 
 本地构建需先运行 `git submodule update --init packages/foliate-js packages/simplecc-wasm packages/js-mdict packages/qcms apps/readest-app/src-tauri/plugins/tauri-plugin-turso`，再运行 `pnpm install && pnpm --filter readest-app build:openread`。
 

@@ -43,6 +43,6 @@ test('reports missing server configuration without requesting WebDAV settings', 
   vi.stubGlobal('fetch', fetchMock);
   render(<R2UsageButton />);
   fireEvent.click(screen.getByRole('button', { name: 'R2 用量' }));
-  expect(await screen.findByText(/未配置 R2 访问保护/)).toBeTruthy();
+  expect(await screen.findByText(/未配置访问密钥/)).toBeTruthy();
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });

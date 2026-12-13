@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import worker from '../cf-worker.js';
+import { call, fixture as authFixture, login } from './openread-auth-fixture.mjs';
 import { handleR2Usage } from './r2-usage.js';
 
 const req = (options = {}) => new Request('https://openread.example/api/openread/r2-usage', options);
@@ -37,7 +38,7 @@ test('reports an empty bucket, and flags an intentionally bounded scan as partia
 test('does not scan without credentials and returns a clean error when listing fails', async () => {
   let called = false;
   const bucket = { list: async () => { called = true; }};
-  const denied = await worker.fetch(req(), { OPENREAD_ACCESS_ISSUER: 'https://test.cloudflareaccess.com', OPENREAD_ACCESS_AUD: 'test-audience', BUCKET: bucket });
+  const denied = await worker.fetch(req(), { ...authFixture, BUCKET: bucket });
   assert.equal(denied.status, 401);
   assert.equal(denied.headers.get('www-authenticate'), null);
   assert.equal(called, false);
@@ -47,20 +48,22 @@ test('does not scan without credentials and returns a clean error when listing f
 });
 
 test('the Workers host does not serve Readest account pages or hosted API paths', async () => {
-  const fixture = { ASSETS: { fetch: async () => new Response('local library') } };
+  const fixture = { ...authFixture, ASSETS: { fetch: async () => new Response('local library') } };
+  const Cookie = await login(fixture);
   for (const path of ['/auth/', '/user/', '/link/', '/send/', '/api/account']) {
-    const response = await worker.fetch(new Request('https://openread.example' + path), fixture);
+    const response = await call(path, { headers: { Cookie } }, fixture);
     assert.equal(response.status, 404);
   }
-  const response = await worker.fetch(new Request('https://openread.example/library/'), fixture);
+  const response = await call('/library/', { headers: { Cookie } }, fixture);
   assert.equal(await response.text(), 'local library');
 });
 
 test('existing installations receive the OpenRead manifest at the old URL', async () => {
-  const fixture = { ASSETS: { fetch: async (request) => {
+  const fixture = { ...authFixture, ASSETS: { fetch: async (request) => {
     assert.equal(new URL(request.url).pathname, '/openread.webmanifest');
     return Response.json({ name: 'OpenRead' });
   } } };
-  const response = await worker.fetch(new Request('https://openread.example/manifest.json'), fixture);
+  const Cookie = await login(fixture);
+  const response = await call('/manifest.json', { headers: { Cookie } }, fixture);
   assert.deepEqual(await response.json(), { name: 'OpenRead' });
 });

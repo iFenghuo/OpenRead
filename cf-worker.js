@@ -1,4 +1,12 @@
-import { checkOpenReadAccess } from './cloudflare/openread-access.js';
+import {
+  fromOtherSite,
+  handleUnlock,
+  hasSiteSession,
+  privateHeaders,
+  siteGatePage,
+  siteKeyConfigured,
+  unlockScriptPath,
+} from './cloudflare/openread-site-key.js';
 import { handleR2Usage, r2UsagePath } from './cloudflare/r2-usage.js';
 
 const davRoute = /^\/dav(?:\/|$)/;
@@ -169,17 +177,46 @@ async function openReadFiles(req, env, url) {
   }
 }
 
+function protectAsset(response) {
+  const protectedResponse = new Response(response.body, response);
+  protectedResponse.headers.set('Cache-Control', 'private, no-store');
+  protectedResponse.headers.set('Referrer-Policy', 'no-referrer');
+  if (response.headers.get('Content-Type')?.includes('text/html') && response.body) {
+    protectedResponse.headers.delete('ETag');
+    protectedResponse.headers.delete('Content-Length');
+    return new HTMLRewriter()
+      .on('head', {
+        element(element) {
+          element.prepend('<script defer src="' + unlockScriptPath + '"></script>', { html: true });
+        },
+      })
+      .transform(protectedResponse);
+  }
+  return protectedResponse;
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    if (url.pathname === r2UsagePath || url.pathname.startsWith(syncRoute + '/')) {
-      const denied = await checkOpenReadAccess(req, env);
+    const unlock = await handleUnlock(req, env, url);
+    if (unlock) return unlock;
+    const cloudApi = url.pathname === r2UsagePath || url.pathname.startsWith(syncRoute + '/');
+    if (cloudApi && fromOtherSite(req)) return reply(403, 'Same-origin access required', noCache);
+    const configured = siteKeyConfigured(env);
+    if (!configured || !(await hasSiteSession(req, env))) {
+      const status = configured ? 401 : 503;
       if (url.pathname === r2UsagePath) {
-        return handleR2Usage(req, env.BUCKET, () => (denied ? reply(denied) : undefined));
+        return handleR2Usage(req, env.BUCKET, () => reply(status));
       }
-      if (denied) return reply(denied, 'OpenRead access required', noCache);
-      return openReadFiles(req, env, url);
+      if (req.method === 'GET' && !cloudApi && req.headers.get('Accept')?.includes('text/html')) {
+        return siteGatePage(configured);
+      }
+      return reply(status, 'OpenRead site key required', privateHeaders);
     }
+    if (url.pathname === r2UsagePath) {
+      return handleR2Usage(req, env.BUCKET, () => undefined);
+    }
+    if (url.pathname.startsWith(syncRoute + '/')) return openReadFiles(req, env, url);
     // This host owns neither Readest accounts nor the official account-backed APIs.
     const href = url.pathname.replace(/%[0-9a-f]{2}/gi, (value) =>
       String.fromCharCode(parseInt(value.slice(1), 16)),
@@ -192,7 +229,9 @@ export default {
     }
     // The old manifest URL is kept for installations created before the rename.
     if (url.pathname === '/manifest.json' && ['GET', 'HEAD'].includes(req.method)) {
-      return env.ASSETS.fetch(new Request(new URL('/openread.webmanifest', url), req));
+      return protectAsset(
+        await env.ASSETS.fetch(new Request(new URL('/openread.webmanifest', url), req)),
+      );
     }
     let res = await env.ASSETS.fetch(req);
     if (
@@ -202,6 +241,6 @@ export default {
     ) {
       res = await env.ASSETS.fetch(new Request(new URL('/', url), req));
     }
-    return res;
+    return protectAsset(res);
   },
 };

@@ -14,3 +14,11 @@ html_handling = "auto-trailing-slash"
 [[r2_buckets]]
 binding = "BUCKET"
 bucket_name = "openreadest-sync"
+
+[[ratelimits]]
+name = "OPENREAD_UNLOCK_LIMIT"
+namespace_id = "41201301"
+
+[ratelimits.simple]
+limit = 10
+period = 60
