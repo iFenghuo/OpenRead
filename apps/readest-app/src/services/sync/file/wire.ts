@@ -94,6 +94,7 @@ export const buildRemotePayload = (
     location: config.location,
     xpointer: config.xpointer,
     updatedAt: config.updatedAt,
+    readingProgressUpdatedAt: config.readingProgressUpdatedAt,
   };
   const { referencePageCount, userStylesheet, userUIStylesheet, userStylesheetsUpdatedAt } =
     config.viewSettings ?? {};

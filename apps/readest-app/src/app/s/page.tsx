@@ -24,7 +24,10 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
   // out of the Tauri bundle and the route becomes fully static. The web build
   // keeps the full dynamic implementation below.
   // [CF-FORK] Export static metadata without reading server searchParams.
-  if (process.env.NODE_ENV === 'production' || process.env['NEXT_PUBLIC_APP_PLATFORM'] !== 'web') {
+  if (
+    process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' ||
+    process.env['NEXT_PUBLIC_APP_PLATFORM'] !== 'web'
+  ) {
     return {
       title: 'Open in Readest',
       description: 'Open-source ebook reader for everyone, on every device.',

@@ -38,12 +38,12 @@ describe('isCloudSyncInPlan', () => {
 });
 
 describe('isCloudSyncAllowed (premium paywall)', () => {
-  test('[CF-FORK] personal file sync needs no subscription', () => {
-    expect(CLOUD_SYNC_REQUIRES_PREMIUM).toBe(false);
-    expect(isCloudSyncAllowed('free', false)).toBe(true);
+  test('third-party cloud sync requires a paid plan', () => {
+    expect(CLOUD_SYNC_REQUIRES_PREMIUM).toBe(true);
+    expect(isCloudSyncAllowed('free', false)).toBe(false);
     expect(isCloudSyncAllowed('plus', false)).toBe(true);
     expect(isCloudSyncAllowed('pro', false)).toBe(true);
-    expect(isCloudSyncAllowed('purchase', false)).toBe(true);
+    expect(isCloudSyncAllowed('purchase', false)).toBe(false);
   });
 });
 
@@ -296,8 +296,8 @@ describe('isCloudSyncAllowed — customization unlock', () => {
     expect(isCloudSyncAllowed('purchase', true)).toBe(true);
   });
 
-  test('[CF-FORK] allows storage-only buyers to use file sync', () => {
-    expect(isCloudSyncAllowed('purchase', false)).toBe(true);
+  test('does not entitle a storage-only buyer after the grace period', () => {
+    expect(isCloudSyncAllowed('purchase', false)).toBe(false);
   });
 });
 

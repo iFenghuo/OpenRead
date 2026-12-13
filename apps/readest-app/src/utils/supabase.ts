@@ -6,12 +6,12 @@ const supabaseUrl =
   getRuntimeConfig()?.supabaseUrl ||
   process.env['SUPABASE_URL'] ||
   process.env['NEXT_PUBLIC_SUPABASE_URL'] ||
-  'https://disabled.invalid'; // [CF-FORK] No official project required.
+  atob(process.env['NEXT_PUBLIC_DEFAULT_SUPABASE_URL_BASE64']!);
 const supabaseAnonKey =
   getRuntimeConfig()?.supabaseAnonKey ||
   process.env['SUPABASE_ANON_KEY'] ||
   process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY'] ||
-  'offline'; // [CF-FORK] Non-secret placeholder.
+  atob(process.env['NEXT_PUBLIC_DEFAULT_SUPABASE_KEY_BASE64']!);
 
 // supabase-js persists the session under a key derived from the URL's first
 // host label. Readest Cloud keeps the key from its original host so moving the

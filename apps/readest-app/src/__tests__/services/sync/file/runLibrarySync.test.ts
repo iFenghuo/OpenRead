@@ -425,10 +425,9 @@ describe('getReadyFileSyncBackends', () => {
     expect(getReadyFileSyncBackends(settings)).toEqual(['webdav', 'gdrive']);
   });
 
-  test('[CF-FORK] allows WebDAV without a subscription or Drive token', () => {
+  test('excludes everything when the plan gate pauses third-party sync', () => {
     setCachedUserPlan('free');
-    vi.mocked(hasValidWebDriveToken).mockReturnValue(false);
-    expect(getReadyFileSyncBackends(settings)).toEqual(['webdav']);
+    expect(getReadyFileSyncBackends(settings)).toEqual([]);
   });
 
   test('rules icloud out off Apple platforms (canBackendRun false)', () => {

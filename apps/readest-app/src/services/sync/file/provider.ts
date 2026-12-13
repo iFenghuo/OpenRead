@@ -64,6 +64,12 @@ export interface FileSyncProvider {
 
   /** PUT text. Call {@link ensureDir} for the parent directories first. */
   writeText(path: string, body: string, contentType?: string): Promise<void>;
+  /** OpenRead WebDAV advertises atomic conditional writes on GET, including 404. */
+  readVersionedText?(
+    path: string,
+  ): Promise<{ text: string | null; etag: string | null; conditional: boolean }>;
+  writeVersionedText?(path: string, body: string, etag: string | null): Promise<void>;
+
   /** PUT binary. Call {@link ensureDir} for the parent directories first. */
   writeBinary(path: string, body: ArrayBuffer, contentType?: string): Promise<void>;
 

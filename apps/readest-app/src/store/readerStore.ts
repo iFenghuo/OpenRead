@@ -566,15 +566,25 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       useBookDataStore.setState((state) => {
         const existing = state.booksData[id];
         if (!existing) return state;
+        const old = existing.config;
+        const progressClock = old?.readingProgressUpdatedAt ?? old?.updatedAt ?? 0;
         return {
           booksData: {
             ...state.booksData,
             [id]: {
               ...existing,
               config: {
-                ...existing.config,
+                ...old,
                 progress,
                 location,
+                ...(process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1'
+                  ? {
+                      readingProgressUpdatedAt:
+                        old?.location === location
+                          ? progressClock
+                          : Math.max(Date.now(), progressClock + 1),
+                    }
+                  : {}),
               } as BookConfig,
             },
           },

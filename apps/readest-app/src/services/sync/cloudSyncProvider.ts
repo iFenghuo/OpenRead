@@ -97,8 +97,9 @@ export const hasAnyThirdPartyEnabled = (settings: SystemSettings | null | undefi
  * Cloud. Once the user touches a Cloud Sync checkbox the flag is explicit and
  * wins.
  */
-export const isReadestCloudEnabled = (_settings: SystemSettings | null | undefined): boolean =>
-  false; // [CF-FORK] No Readest account backend.
+export const isReadestCloudEnabled = (settings: SystemSettings | null | undefined): boolean =>
+  !(process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1') &&
+  (settings?.readestCloud?.enabled ?? !hasAnyThirdPartyEnabled(settings));
 
 /** Every provider syncing the library on this device, Readest Cloud first. */
 export const getCloudSyncProviders = (

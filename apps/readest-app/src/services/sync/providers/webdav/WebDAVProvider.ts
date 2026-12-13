@@ -17,6 +17,7 @@ import {
   ensureDirectory,
   getFile,
   getFileBinary,
+  getVersionedFile,
   headFile,
   listDirectory,
   normalizeRootPath,
@@ -49,7 +50,7 @@ const mapError = (e: unknown): FileSyncError => {
           ? 'NOT_FOUND'
           : e.code === 'NETWORK'
             ? 'NETWORK'
-            : e.status === 409
+            : e.status === 409 || e.status === 412
               ? 'CONFLICT'
               : 'UNKNOWN';
     return new FileSyncError(e.message, code, e.status);
@@ -96,6 +97,12 @@ export const createWebDAVProvider = (settings: WebDAVSettings): FileSyncProvider
     ensureDir: (paths) => wrap(() => ensureDirectory(config, paths)),
     deleteDir: (path) => wrap(() => deleteDirectory(config, path)),
   };
+
+  if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1') {
+    provider.readVersionedText = (path) => wrap(() => getVersionedFile(config, path));
+    provider.writeVersionedText = (path, body, etag) =>
+      wrap(() => putFile(config, path, body, undefined, etag));
+  }
 
   if (isTauriAppPlatform()) {
     const authHeaders = (): Record<string, string> => ({

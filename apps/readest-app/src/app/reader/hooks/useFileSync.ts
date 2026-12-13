@@ -136,8 +136,9 @@ export const useFileSync = (bookKey: string) => {
     [settings, userProfilePlan],
   );
 
-  /** Flips true on the first local change after a push, false right before each push. */
   const dirtyRef = useRef(false);
+  // An older request completing must not clear edits made while it was in flight.
+  const editRevision = useRef(0);
   /** Last successful pull timestamp; gates window-focus and open-book pulls. */
   const lastPulledAtRef = useRef(0);
   const hasPulledOnce = useRef(false);
@@ -161,6 +162,7 @@ export const useFileSync = (bookKey: string) => {
     fileSyncedRef.current.clear();
     coverSyncedRef.current.clear();
     lastPulledAtRef.current = 0;
+    editRevision.current += 1;
     dirtyRef.current = false;
     authNotifiedRef.current.clear();
   }, [activeKindsKey]);
@@ -327,6 +329,8 @@ export const useFileSync = (bookKey: string) => {
     const book = getBookData(bookKey)?.book;
     if (!config || !book) return;
 
+    const writingRevision = editRevision.current;
+    let failed = false;
     const pushedKinds: FileSyncBackendKind[] = [];
     for (const { kind, engine } of engines) {
       if (!allowsPush(kind)) continue;
@@ -348,11 +352,12 @@ export const useFileSync = (bookKey: string) => {
           bookTitle: book.title,
           error: describeError(e),
         });
+        failed = true;
         handleSyncError(kind, 'file sync push failed', e);
       }
     }
     if (pushedKinds.length > 0) {
-      dirtyRef.current = false;
+      if (!failed && writingRevision === editRevision.current) dirtyRef.current = false;
       await updateLastSyncedAt(pushedKinds, Date.now());
     }
   }, [
@@ -503,6 +508,7 @@ export const useFileSync = (bookKey: string) => {
             merged.progress = before.progress;
             merged.location = before.location;
             merged.xpointer = before.xpointer;
+            merged.readingProgressUpdatedAt = before.readingProgressUpdatedAt;
           }
           if (wantNotes) mergedNotes = notes;
           else merged.booknotes = before.booknotes;
@@ -622,6 +628,7 @@ export const useFileSync = (bookKey: string) => {
   );
 
   const markDirtyAndSchedule = useCallback(() => {
+    editRevision.current += 1;
     dirtyRef.current = true;
     debouncedPush();
   }, [debouncedPush]);
@@ -638,6 +645,7 @@ export const useFileSync = (bookKey: string) => {
     (async () => {
       const merged = await syncRefs.current.pullNow();
       if (!merged) {
+        editRevision.current += 1;
         dirtyRef.current = true;
         await syncRefs.current.pushNow();
       }
@@ -682,6 +690,7 @@ export const useFileSync = (bookKey: string) => {
   useEffect(() => {
     const handlePush = (event: CustomEvent) => {
       if (event.detail?.bookKey && event.detail.bookKey !== bookKey) return;
+      editRevision.current += 1;
       dirtyRef.current = true;
       fileSyncedRef.current.clear();
       coverSyncedRef.current.clear();

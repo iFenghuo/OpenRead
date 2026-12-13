@@ -65,6 +65,7 @@ const BookItem: React.FC<BookItemProps> = ({
   seriesIndex,
   pageCount,
 }) => {
+  const openReadWorkers = process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1';
   const _ = useTranslation();
   const router = useRouter();
   const { user } = useAuth();
@@ -355,7 +356,7 @@ const BookItem: React.FC<BookItemProps> = ({
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => {
                         // [CF-FORK] Local WebDAV credentials suffice.
-                        if (!user && !settings.webdav?.enabled) {
+                        if (!user && !(openReadWorkers && settings.webdav?.enabled)) {
                           navigateToLogin(router);
                           return;
                         }
@@ -368,7 +369,8 @@ const BookItem: React.FC<BookItemProps> = ({
                     >
                       {/* [CF-FORK] WebDAV upload action. */}
                       {!book.uploadedAt &&
-                        (settings.webdav?.enabled || isReadestCloudStorageActive(settings)) && (
+                        ((openReadWorkers && settings.webdav?.enabled) ||
+                          isReadestCloudStorageActive(settings)) && (
                           <LiaCloudUploadAltSolid size={iconSize15} />
                         )}
                       {book.uploadedAt && !book.downloadedAt && (

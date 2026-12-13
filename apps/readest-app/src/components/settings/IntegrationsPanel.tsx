@@ -771,12 +771,14 @@ const IntegrationsPanel: React.FC = () => {
               status={neodbStatus}
               onClick={() => setSubPage('neodb')}
             />
-            <IntegrationRow
-              icon={RiFileList3Line}
-              title={_('Notion')}
-              status={notionStatus}
-              onClick={() => setSubPage('notion')}
-            />
+            {!(process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1') && (
+              <IntegrationRow
+                icon={RiFileList3Line}
+                title={_('Notion')}
+                status={notionStatus}
+                onClick={() => setSubPage('notion')}
+              />
+            )}
             {/* Writes into a local vault folder: desktop and Android only for now. */}
             {(appService?.isDesktopApp || appService?.isAndroidApp) && (
               <IntegrationRow
@@ -799,7 +801,7 @@ const IntegrationsPanel: React.FC = () => {
             aria-label={_('Cloud sync providers')}
           >
             {/* [CF-FORK] Hide hosted sync. */}
-            {readestEnabled && (
+            {!(process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1') && (
               <CloudProviderRow
                 icon={RiCloudFill}
                 title={_('Readest Cloud')}

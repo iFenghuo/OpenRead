@@ -331,13 +331,24 @@ export class FileSyncEngine {
     const path = buildBookConfigPath(this.provider.rootPath, book.hash);
     const dirs = [...ancestorsOf(`${dirPath}/.placeholder`), dirPath];
     await this.ensureDirs(dirs);
-    const body = JSON.stringify(buildRemotePayload(book, config, deviceId));
+    const publish = () =>
+      this.publishVersionedText(path, (text) => {
+        const remote = parseRemotePayload(text);
+        if (
+          text !== null &&
+          (!remote?.config || remote.bookHash !== book.hash || !Array.isArray(remote.booknotes))
+        ) {
+          throw new FileSyncError('Remote book config is invalid; left unchanged', 'CONFLICT');
+        }
+        const merged = remote ? mergeBookConfig(config, remote).config : config;
+        return JSON.stringify(buildRemotePayload(book, merged, deviceId));
+      });
     try {
-      await this.provider.writeText(path, body);
+      await publish();
     } catch (e) {
       if (e instanceof FileSyncError && e.status === 409) {
         await this.ensureDirs(dirs);
-        await this.provider.writeText(path, body);
+        await publish();
         return;
       }
       throw e;
@@ -522,11 +533,76 @@ export class FileSyncEngine {
     return parseRemoteLibraryIndex(await this.provider.readText(path));
   }
 
+  /** A failed precondition is not a failed merge: reread the peer and try again. */
+  private async publishVersionedText(path: string, build: (remote: string | null) => string) {
+    const provider = this.provider;
+    if (provider.readVersionedText && provider.writeVersionedText) {
+      let verified = false;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const current = await provider.readVersionedText(path);
+        if (!current.conditional) {
+          if (verified)
+            throw new FileSyncError('Server lost conditional write support', 'CONFLICT');
+          break; // Ordinary WebDAV keeps its existing behavior.
+        }
+        verified = true;
+        if (current.text !== null && (!current.etag || current.etag.startsWith('W/'))) {
+          throw new FileSyncError('Remote file has no strong version; left unchanged', 'CONFLICT');
+        }
+        try {
+          await provider.writeVersionedText(path, build(current.text), current.etag);
+          return;
+        } catch (error) {
+          if (!(error instanceof FileSyncError) || error.status !== 412 || attempt === 3) {
+            throw error;
+          }
+        }
+      }
+    }
+    await provider.writeText(path, build(null));
+  }
+
   /** PUT the shared library.json index, creating its parent dirs. */
   async pushLibraryIndex(index: RemoteLibraryIndex): Promise<void> {
     const path = buildLibraryPath(this.provider.rootPath);
     await this.ensureDirs(ancestorsOf(path));
-    await this.provider.writeText(path, JSON.stringify(index));
+    await this.publishVersionedText(path, (text) => {
+      if (text === null) return JSON.stringify(index);
+      const remote = parseRemoteLibraryIndex(text);
+      if (!remote || !Array.isArray(remote.books)) {
+        throw new FileSyncError('Remote library index is invalid; left unchanged', 'CONFLICT');
+      }
+      const books = new Map(remote.books.map((book) => [book.hash, book]));
+      for (const local of index.books) {
+        const peer = books.get(local.hash);
+        if (peer && !!local.deletedAt !== !!peer.deletedAt) {
+          const deleted = local.deletedAt ? local : peer;
+          const live = local.deletedAt ? peer : local;
+          books.set(local.hash, (deleted.deletedAt ?? 0) >= (live.updatedAt ?? 0) ? deleted : live);
+        } else {
+          books.set(
+            local.hash,
+            peer && !local.deletedAt && !peer.deletedAt
+              ? mergeBookMetadata(local, peer)
+              : resolvePublishedBook(local, peer),
+          );
+        }
+      }
+      const uploadedHashes = [
+        ...new Set([...(remote.uploadedHashes ?? []), ...(index.uploadedHashes ?? [])]),
+      ].filter((hash) => books.has(hash) && !books.get(hash)?.deletedAt);
+      const uploaded = new Set(uploadedHashes);
+      const emptyDirs = [
+        ...new Set([...(remote.emptyDirs ?? []), ...(index.emptyDirs ?? [])]),
+      ].filter((hash) => !uploaded.has(hash) && !books.get(hash)?.deletedAt);
+      return JSON.stringify({
+        ...index,
+        updatedAt: Math.max(index.updatedAt, remote.updatedAt),
+        books: Array.from(books.values(), stripDeviceLocalFields),
+        uploadedHashes,
+        emptyDirs,
+      });
+    });
   }
 
   /**
@@ -1302,10 +1378,15 @@ export class FileSyncEngine {
       // next two-way run lists again and cleans up. Deleting straight away
       // would act on an index read at the start of this run, from a path that
       // never looked at the server's folders.
-      const dirsToGc = Array.from(remoteHashDirs).filter((hash) => {
-        const book = indexByHash.get(hash);
-        return !!book?.deletedAt && book.fileSyncDeletionRequestedAt === book.deletedAt;
-      });
+      // OpenRead's conditional index cannot atomically guard recursive R2
+      // deletion. Retain files on automatic sync; explicit storage deletion
+      // in the WebDAV browser remains available.
+      const dirsToGc = this.provider.readVersionedText
+        ? []
+        : Array.from(remoteHashDirs).filter((hash) => {
+            const book = indexByHash.get(hash);
+            return !!book?.deletedAt && book.fileSyncDeletionRequestedAt === book.deletedAt;
+          });
       await runPool(dirsToGc, concurrency, async (hash) => {
         try {
           await deleteRemoteBookDir(this.provider, hash);

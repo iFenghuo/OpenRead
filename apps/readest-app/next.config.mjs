@@ -8,6 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const isDev = process.env['NODE_ENV'] === 'development';
 const appPlatform = process.env['NEXT_PUBLIC_APP_PLATFORM'];
+const openReadWorkers = process.env['OPENREAD_WORKERS_BUILD'] === '1';
 
 if (isDev) {
   const { initOpenNextCloudflareForDev } = await import('@opennextjs/cloudflare');
@@ -15,7 +16,7 @@ if (isDev) {
 }
 
 // [CF-FORK] Reuse the existing tsx-only export (excludes server routes).
-const exportOutput = !isDev;
+const exportOutput = !isDev && (openReadWorkers || appPlatform !== 'web');
 // Opt-in standalone output, set only by the Docker production build
 // (Dockerfile). Every other path keeps the original behavior: Tauri `export`,
 // local `build-web` (output undefined), dev, and the Cloudflare/OpenNext
@@ -34,12 +35,17 @@ const nextConfig = {
   // symbolicate crashes. `scripts/upload-sourcemaps.mjs` uploads them after the
   // build and strips the .map files, so they never ship inside the app bundle.
   // [CF-FORK] Static Assets directory indexes and public build defaults.
-  trailingSlash: true,
-  productionBrowserSourceMaps: false,
-  env: {
-    NEXT_PUBLIC_SUPABASE_URL: 'https://disabled.invalid',
-    NEXT_PUBLIC_SUPABASE_ANON_KEY: 'offline',
-  },
+  productionBrowserSourceMaps: exportOutput && !openReadWorkers,
+  ...(openReadWorkers
+    ? {
+        trailingSlash: true,
+        env: {
+          NEXT_PUBLIC_OPENREAD_WORKERS: '1',
+          NEXT_PUBLIC_SUPABASE_URL: 'https://disabled.invalid',
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: 'offline',
+        },
+      }
+    : {}),
   // Monorepo: trace from the repo root so workspace packages land in the
   // standalone tree. Only relevant to — and only set for — the Docker build.
   outputFileTracingRoot: standaloneOutput ? path.join(__dirname, '../../') : undefined,
@@ -52,8 +58,9 @@ const nextConfig = {
   devIndicators: false,
   experimental: {
     // [CF-FORK] Release each compiler before type checking on 8 GB Workers Builds.
-    webpackBuildWorker: true,
-    webpackMemoryOptimizations: true,
+    ...(openReadWorkers
+      ? { cpus: 2, webpackBuildWorker: true, webpackMemoryOptimizations: true }
+      : {}),
     // Dev caching is on by default since Next 16.1. We deliberately turn OFF
     // Turbopack's build cache, which Next 16.4 enables by default: a build
     // interrupted mid-compile leaves a partial cache that the next build
@@ -89,6 +96,8 @@ const nextConfig = {
   serverExternalPackages: ['isows'],
   allowedDevOrigins: ['192.168.2.120'],
   webpack: (config, { isServer }) => {
+    // Bound work in flight during cold Workers builds; leave upstream builds unchanged.
+    if (openReadWorkers) config.parallelism = 8;
     config.resolve.alias = {
       ...config.resolve.alias,
       nunjucks: 'nunjucks/browser/nunjucks.js',
@@ -195,7 +204,7 @@ const nextConfig = {
 };
 
 // [CF-FORK] Static hosting has no Next routing server.
-if (exportOutput) {
+if (openReadWorkers) {
   delete nextConfig.rewrites;
   delete nextConfig.headers;
 }
@@ -217,7 +226,7 @@ const withPWA = pwaDisabled
           warnings: [],
         }),
       ],
-      cacheOnNavigation: false, // [CF-FORK] Only cache explicit app routes.
+      cacheOnNavigation: !openReadWorkers, // [CF-FORK] Only cache explicit app routes.
       reloadOnOnline: true,
       disable: false,
       register: true,

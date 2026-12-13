@@ -97,6 +97,19 @@ export const withTransferLog = (
     writeBinary: (path, body, contentType) =>
       track(path, 'upload', () => provider.writeBinary(path, body, contentType), body.byteLength),
     deleteDir: (path) => track(path, 'delete', () => provider.deleteDir(path)),
+    ...(provider.readVersionedText && provider.writeVersionedText
+      ? {
+          readVersionedText: (path: string) =>
+            track(path, 'download', () => provider.readVersionedText!(path)),
+          writeVersionedText: (path: string, body: string, etag: string | null) =>
+            track(
+              path,
+              'upload',
+              () => provider.writeVersionedText!(path, body, etag),
+              new TextEncoder().encode(body).byteLength,
+            ),
+        }
+      : {}),
     ...(provider.uploadStream
       ? {
           uploadStream: (remote: string, local: string) =>

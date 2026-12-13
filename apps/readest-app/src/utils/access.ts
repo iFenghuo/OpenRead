@@ -71,7 +71,7 @@ export const isCloudSyncInPlan = (plan: UserPlan, customizationPurchased: boolea
  * Every gate goes through {@link isCloudSyncAllowed}, so this flag is the
  * whole toggle.
  */
-export const CLOUD_SYNC_REQUIRES_PREMIUM = false; // [CF-FORK] Self-hosted file sync.
+export const CLOUD_SYNC_REQUIRES_PREMIUM = !(process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1');
 
 /**
  * Whether third-party cloud sync is available for a plan. Falls back to the

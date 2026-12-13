@@ -120,7 +120,7 @@ export const navigateToReader = (
   const navigate = (url: string) =>
     navOptions?.replace ? router.replace(url, navOptions) : router.push(url, navOptions);
   // [CF-FORK] Static reader uses the existing PWA query route.
-  if (isWebAppPlatform() && !isPWA() && process.env.NODE_ENV === 'development') {
+  if (isWebAppPlatform() && !isPWA() && !(process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1')) {
     navigate(`/reader/${ids}${queryParams ? `?${queryParams}` : ''}`);
   } else {
     const params = new URLSearchParams(queryParams || '');

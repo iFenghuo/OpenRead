@@ -129,7 +129,9 @@ const devHmrPatchScript = `(${patchTauriHmrWebSocket.toString()})(${JSON.stringi
 // 'export'`), so the file isn't emitted — the request would return the SPA
 // fallback HTML and crash with `Unexpected token '<'`. All runtime-config
 // consumers fall back to `NEXT_PUBLIC_*` envs baked at build time on Tauri.
-const shouldInjectRuntimeConfig = false; // [CF-FORK] No runtime config route.
+const shouldInjectRuntimeConfig =
+  process.env['NEXT_PUBLIC_APP_PLATFORM'] === 'web' &&
+  !(process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1');
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   // Browser extensions can inject attributes on <html> before React hydrates it.

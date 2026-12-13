@@ -1,4 +1,6 @@
 import type { RefObject } from 'react';
+import { useAppRouter } from '@/hooks/useAppRouter';
+import { navigateToLogin } from '@/utils/nav';
 import { useAuth } from '@/context/AuthContext';
 import { useABSSync } from '@/hooks/useABSSync';
 import { useOPDSSubscriptions } from '@/hooks/useOPDSSubscriptions';
@@ -11,6 +13,7 @@ export function useLibraryRefresh(
   pullLibrary: (fullRefresh?: boolean, verbose?: boolean) => Promise<void>,
 ) {
   const { user } = useAuth();
+  const router = useAppRouter();
   const { checkOPDSSubscriptions } = useOPDSSubscriptions();
   const { checkABSServers } = useABSSync();
 
@@ -23,7 +26,7 @@ export function useLibraryRefresh(
       settings.kosync?.enabled ||
       settings.bookorbit?.enabled;
     if (!user && !hasExternalSources) {
-      // [CF-FORK] No source configured, stay in the library.
+      if (!(process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1')) navigateToLogin(router);
       return;
     }
     await pullLibrary(fullRefresh, true);

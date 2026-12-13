@@ -37,7 +37,7 @@ const LibraryEmptyState: React.FC<LibraryEmptyStateProps> = ({ onImport }) => {
           {/* TODO: add a 'Browse free catalogs' secondary action that opens the
               OPDS dialog (handleShowOPDSDialog) once we settle on placement. */}
           {/* [CF-FORK] No hosted login. */}
-          {process.env.NODE_ENV === 'development' && !user && (
+          {!(process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1') && !user && (
             <button
               type='button'
               className={clsx(

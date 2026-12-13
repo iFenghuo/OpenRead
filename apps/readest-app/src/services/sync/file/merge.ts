@@ -85,6 +85,20 @@ export const mergeBookConfig = (
     remoteConfigUpdated >= localConfigUpdated
       ? ({ ...local, ...filteredRemote } as BookConfig)
       : ({ ...filteredRemote, ...local } as BookConfig);
+  if (
+    local.readingProgressUpdatedAt !== undefined ||
+    remote.config.readingProgressUpdatedAt !== undefined
+  ) {
+    const localProgressClock = local.readingProgressUpdatedAt ?? localConfigUpdated;
+    const remoteProgressClock = remote.config.readingProgressUpdatedAt ?? remoteConfigUpdated;
+    const keepRemoteProgress =
+      !!remote.config.location && (!local.location || remoteProgressClock >= localProgressClock);
+    const position = keepRemoteProgress ? remote.config : local;
+    merged.location = position.location;
+    merged.progress = position.progress;
+    merged.xpointer = position.xpointer;
+    merged.readingProgressUpdatedAt = keepRemoteProgress ? remoteProgressClock : localProgressClock;
+  }
   const notes = mergeNotes(local.booknotes ?? [], remote.booknotes ?? []);
   merged.booknotes = notes;
   // A union, whichever side won the scalars: recording audio never bumps

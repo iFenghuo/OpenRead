@@ -2,6 +2,8 @@ const methods = 'OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, MKCOL, MOVE, COPY';
 const logKey = '_system_logs/recent.json';
 const davRoute = /^\/dav(?:\/|$)/;
 const logRoute = /^\/logs(?:\/|$)/;
+const syncDocument = /(?:^|\/)Readest\/(?:library\.json|books\/[^/]+\/config\.json)$/;
+const maxConditionalBytes = 5 * 1024 * 1024;
 const reply = (status, body = null, headers = {}) => new Response(body, { status, headers });
 const fail = (status, message) => {
   throw Object.assign(new Error(message), { status });
@@ -153,8 +155,6 @@ async function putChunked(bucket, key, stream, httpMetadata) {
 
 async function dav(req, env, url) {
   if (req.method === 'OPTIONS') return reply(204);
-  const denied = authenticate(req, env);
-  if (denied) return denied;
   const b = env.BUCKET;
   const k = keyOf(url);
   if (req.method === 'PROPFIND') return propfind(b, k, req.headers.get('Depth') ?? '1');
@@ -177,10 +177,37 @@ async function dav(req, env, url) {
       const httpMetadata = {
         contentType: req.headers.get('Content-Type') || 'application/octet-stream',
       };
-      const o =
-        req.body && !req.headers.has('Content-Length')
-          ? await putChunked(b, k, req.body, httpMetadata)
-          : await b.put(k, req.body ?? '', { httpMetadata });
+      const onlyIf = new Headers();
+      for (const h of ['If-Match', 'If-None-Match']) {
+        const value = req.headers.get(h);
+        if (value !== null) onlyIf.set(h, value);
+      }
+      const conditional = onlyIf.has('If-Match') || onlyIf.has('If-None-Match');
+      if (syncDocument.test(k) && !conditional) {
+        return reply(428, 'Refresh OpenRead before syncing; a version is required');
+      }
+      if (conditional) {
+        // R2 multipart completion cannot enforce a condition. Bound the buffer
+        // and use one conditional PUT so a stale update cannot replace data.
+        let length = 0;
+        const chunks = [];
+        for await (const chunk of req.body ?? []) {
+          length += chunk.byteLength;
+          if (length > maxConditionalBytes) return reply(413, 'Sync metadata exceeds 5 MiB');
+          chunks.push(chunk);
+        }
+        const body = new Uint8Array(length);
+        let offset = 0;
+        for (const chunk of chunks) {
+          body.set(chunk, offset);
+          offset += chunk.byteLength;
+        }
+        const object = await b.put(k, body, { httpMetadata, onlyIf });
+        return object ? reply(201, null, { ETag: object.httpEtag }) : reply(412, 'File changed');
+      }
+      const o = req.body && !req.headers.has('Content-Length')
+        ? await putChunked(b, k, req.body, httpMetadata)
+        : await b.put(k, req.body ?? '', { httpMetadata });
       return reply(201, null, { ETag: o.httpEtag });
     }
     case 'MKCOL':
@@ -223,20 +250,26 @@ const cors = {
   'Access-Control-Allow-Headers':
     'Authorization, Content-Type, Depth, Destination, Overwrite, If-Match, If-None-Match, Timeout, X-Requested-With',
   'Access-Control-Expose-Headers':
-    'DAV, Allow, ETag, Last-Modified, Content-Length, WWW-Authenticate',
+    'DAV, Allow, ETag, Last-Modified, Content-Length, WWW-Authenticate, X-OpenRead-Conditional-Put',
+  'X-OpenRead-Conditional-Put': '1',
   'Cache-Control': 'no-store',
   Allow: methods,
-  DAV: '1, 2',
+  DAV: '1',
 };
 
 async function serveDav(req, env, ctx, url) {
   const start = Date.now();
+  const denied = req.method === 'OPTIONS' ? null : authenticate(req, env);
+  if (denied) {
+    for (const [k, v] of Object.entries(cors)) denied.headers.set(k, v);
+    return denied;
+  }
   let res, message;
   try {
     res = await dav(req, env, url);
     if (res.status >= 400) message = await res.clone().text();
   } catch (error) {
-    message = clip(error.stack || error);
+    message = clip(error.message || 'R2 gateway error');
     res = reply(error.status || 500, error.status ? error.message : 'R2 gateway error');
   }
   for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
@@ -249,7 +282,10 @@ async function serveDav(req, env, ctx, url) {
     ms: Date.now() - start,
     message: clip(message),
   };
-  ctx.waitUntil(save(env.BUCKET, entry).catch((e) => console.error('R2 diagnostics', e)));
+  // Expected misses, version conflicts and ordinary reads need no R2 log write.
+  if (res.status >= 400 && ![404, 412].includes(res.status)) {
+    ctx.waitUntil(save(env.BUCKET, entry).catch((e) => console.error('R2 diagnostics', e)));
+  }
   return res;
 }
 
@@ -273,15 +309,6 @@ export default {
       !/\.[^/]+$/.test(url.pathname)
     ) {
       res = await env.ASSETS.fetch(new Request(new URL('/', url), req));
-    }
-    if (res.headers.get('content-type')?.includes('text/html') && res.body) {
-      return new HTMLRewriter()
-        .on('head', {
-          element(el) {
-            el.prepend(injection, { html: true });
-          },
-        })
-        .transform(res);
     }
     return res;
   },
@@ -309,31 +336,6 @@ async function save(bucket, entry) {
   throw new Error('R2 log write contention');
 }
 
-const injection = String.raw`<script>(()=>{
-  const send=window.fetch.bind(window);
-  function report(type,error,status){
-    try{
-      const cut=x=>String(x??'').slice(0,2000);
-      const message=cut(error?.message??error), stack=cut(error?.stack);
-      if((message+stack).includes('/logs/report'))return;
-      const body=JSON.stringify({type,message,stack,status,ua:cut(navigator.userAgent),time:new Date().toISOString()});
-      send('/logs/report',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true,credentials:'omit'}).catch(()=>{});
-    }catch{}
-  }
-  window.addEventListener('error',e=>report('error',e.error||e.message));
-  window.addEventListener('unhandledrejection',e=>report('rejection',e.reason));
-  window.fetch=async(input,init)=>{
-    let path;
-    try{path=new URL(input?.url??input,location.href).pathname}catch{}
-    if(!/^\/dav(?:\/|$)/.test(path))return send(input,init);
-    try{
-      const res=await send(input,init);
-      if(res.status>=400)report('fetch',path+' HTTP '+res.status,res.status);
-      return res;
-    }catch(e){report('fetch',path+' '+e);throw e}
-  };
-})();</script>`;
-
 async function logs(req, env, url) {
   const path = url.pathname;
   if (
@@ -342,29 +344,6 @@ async function logs(req, env, url) {
     req.headers.get('Origin') !== url.origin
   )
     return reply(403, 'Origin mismatch');
-  if (path === '/logs/report' && req.method === 'POST') {
-    if (!req.headers.get('content-type')?.startsWith('application/json')) return reply(415);
-    if (!req.body) return reply(400);
-    let bytes = 0;
-    const chunks = [];
-    for await (const chunk of req.body) {
-      bytes += chunk.byteLength;
-      if (bytes > 32768) return reply(413);
-      chunks.push(chunk);
-    }
-    const data = await new Response(new Blob(chunks)).json().catch(() => null);
-    if (!data || typeof data.message !== 'string') return reply(400);
-    await save(env.BUCKET, {
-      type: ['fetch', 'error', 'rejection'].includes(data.type) ? data.type : 'error',
-      time: new Date().toISOString(),
-      clientTime: clip(data.time),
-      ua: clip(data.ua),
-      message: clip(data.message),
-      stack: clip(data.stack),
-      status: Number(data.status) || undefined,
-    });
-    return reply(204);
-  }
   const denied = authenticate(req, env);
   if (denied) return denied;
   if (path === '/logs/clear' && req.method === 'POST') {

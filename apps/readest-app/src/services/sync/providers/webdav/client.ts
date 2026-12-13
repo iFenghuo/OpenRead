@@ -191,6 +191,7 @@ const fetchWithTimeout = async (
   try {
     // [CF-FORK] Reserve keepalive for small metadata, never book uploads.
     const keepalive =
+      process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' &&
       !isTauriAppPlatform() &&
       init.method === 'PUT' &&
       typeof init.body === 'string' &&
@@ -507,17 +508,21 @@ const requestWithMethod = async (
  * caller can treat "first push" as a non-error code path. Any other
  * non-2xx surfaces as a `WebDAVRequestError` with the status attached.
  */
-export const getFile = async (config: WebDAVConfig, path: string): Promise<string | null> => {
+export const getVersionedFile = async (config: WebDAVConfig, path: string) => {
   const response = await requestWithMethod(config, path, 'GET');
-  if (response.status === 404) return null;
+  const conditional = response.headers.get('X-OpenRead-Conditional-Put') === '1';
+  if (response.status === 404) return { text: null, etag: null, conditional };
   if (response.status === 401 || response.status === 403) {
     throw new WebDAVRequestError('Authentication failed', response.status, 'AUTH_FAILED');
   }
   if (response.status < 200 || response.status >= 300) {
     throw new WebDAVRequestError(`GET failed with status ${response.status}`, response.status);
   }
-  return response.text();
+  return { text: await response.text(), etag: response.headers.get('ETag'), conditional };
 };
+
+export const getFile = async (config: WebDAVConfig, path: string): Promise<string | null> =>
+  (await getVersionedFile(config, path)).text;
 
 /**
  * GET a file's binary content. Returns `null` when the server replies 404.
@@ -548,9 +553,13 @@ export const putFile = async (
   path: string,
   body: string,
   contentType: string = 'application/json; charset=utf-8',
+  etag?: string | null,
 ): Promise<void> => {
+  const headers: Record<string, string> = { 'Content-Type': contentType };
+  if (etag === null) headers['If-None-Match'] = '*';
+  else if (etag !== undefined) headers['If-Match'] = etag;
   const response = await requestWithMethod(config, path, 'PUT', {
-    headers: { 'Content-Type': contentType },
+    headers,
     body,
   });
   if (response.status === 401 || response.status === 403) {

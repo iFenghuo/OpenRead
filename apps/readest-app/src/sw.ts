@@ -24,7 +24,12 @@ const PAGE_MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
 
 // [CF-FORK] Network only, including failed navigations. Skip Serwist entirely.
 self.addEventListener('fetch', (event) => {
-  if (/^\/(dav|logs)(\/|$)/.test(new URL(event.request.url).pathname)) {
+  const url = new URL(event.request.url);
+  if (
+    process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' &&
+    url.origin === self.location.origin &&
+    /^\/(dav|logs)(\/|$)/.test(url.pathname)
+  ) {
     event.stopImmediatePropagation();
   }
 });
