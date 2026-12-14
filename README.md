@@ -16,16 +16,12 @@ OpenRead 基于 [Readest](https://github.com/readest/readest)，部署在自己�
 
 新部署默认 Worker 名为 `openread`，私有 R2 桶名为 `openread-library`。升级已有站点时，沿用原 Worker 名及已绑定的桶，避免连到空书库。
 
-### 一、一键构建
+### 一、手动构建
 
-[![一键部署到 Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Finkzer0%2FOpenRead)
-
-首次部署可以点此按钮。Cloudflare 会在你的 GitHub 账户下新建一份仓库并连接 Worker。若新仓库没有复制子模块，构建时会自动下载锁定版本。已有 fork 的话，走下面的手动构建，避免重复建仓库。
-
-### 二、手动构建
-
-1. 在 [Cloudflare Workers 和 Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) 开通 R2，然后选择「创建应用程序 → 从 GitHub 导入现有仓库」，选已有 fork 和分支。
-2. 按下表填写构建设置。一键构建时也请核对这些项。
+1. 在 GitHub fork [OpenRead](https://github.com/inkzer0/OpenRead)。已经 fork 的话，直接用自己的仓库。
+2. 在 Cloudflare 开通 R2，创建私有桶 `openread-library`。升级已有站点时保留原桶，不要新建空桶替换它。
+3. 打开 [Cloudflare Workers 和 Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages)，选择「创建应用程序 → 从 GitHub 导入现有仓库」。授权 GitHub 后，选自己的 OpenRead fork 和 `main` 分支。新部署的 Worker 名用 `openread`，与 `wrangler.toml` 一致。
+4. 按下表填写构建设置，然后点击部署。
 
    | 设置 | 值 |
    | --- | --- |
@@ -34,7 +30,7 @@ OpenRead 基于 [Readest](https://github.com/readest/readest)，部署在自己�
    | 部署命令 | `npx wrangler deploy` |
    | 构建变量 | `SKIP_DEPENDENCY_INSTALL=true` |
 
-### 三、本地构建
+### 二、本地构建
 
 使用 Node.js 24 和仓库锁定的 pnpm 版本。只构建 Web/PWA 不需要 Rust、Android SDK 或 Xcode。
 
