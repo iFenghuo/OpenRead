@@ -79,9 +79,22 @@ const nextConfig = {
   reactStrictMode: true,
   serverExternalPackages: ['isows'],
   allowedDevOrigins: ['192.168.2.120'],
-  webpack: (config, { isServer }) => {
+  webpack: (config, { isServer, webpack }) => {
     // Bound work in flight during cold Workers builds; leave upstream builds unchanged.
-    if (openReadWorkers) config.parallelism = 8;
+    if (openReadWorkers) {
+      config.parallelism = 8;
+      // Replace before Next's TypeScript paths resolver sees the hosted account module.
+      config.plugins.push(
+        new webpack.NormalModuleReplacementPlugin(
+          /^@\/context\/AuthContext$/,
+          path.resolve(__dirname, 'src/context/OpenReadAuthContext.tsx'),
+        ),
+        new webpack.NormalModuleReplacementPlugin(
+          /^@\/services\/sync\/file\/fileSyncLegacyProviders$/,
+          path.resolve(__dirname, 'src/services/sync/file/fileSyncLegacyProviders.openread.ts'),
+        ),
+      );
+    }
     config.resolve.alias = {
       ...config.resolve.alias,
       nunjucks: 'nunjucks/browser/nunjucks.js',
@@ -200,6 +213,11 @@ const withPWA = pwaDisabled
   : withSerwistInit({
       swSrc: 'src/sw.ts',
       swDest: 'public/sw.js',
+      // Serwist scans public/ separately from webpack's manifest transforms.
+      // Other languages stay available and are cached on demand by sw.ts.
+      ...(openReadWorkers
+        ? { globPublicPatterns: ['*', '!(locales)/**/*', 'locales/{en,zh-CN,zh-TW}/**/*'] }
+        : {}),
       // The offline fallback in sw.ts is served from the precache only, and
       // nothing else puts the page there. Append it to the manifest:
       // additionalPrecacheEntries would replace the public/ files Serwist
@@ -219,6 +237,7 @@ const withPWA = pwaDisabled
 
 const withAnalyzer = withBundleAnalyzer({
   enabled: process.env.ANALYZE === 'true',
+  ...(openReadWorkers ? { openAnalyzer: false, analyzerMode: 'json' } : {}),
 });
 
 export default withPWA(withAnalyzer(nextConfig));

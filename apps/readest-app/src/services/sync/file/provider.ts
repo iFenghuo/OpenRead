@@ -74,6 +74,13 @@ export interface FileSyncProvider {
   writeBinary(path: string, body: ArrayBuffer, contentType?: string): Promise<void>;
 
   /**
+   * Optional atomic create-only write for immutable book bodies. The provider
+   * handles parent setup and may report a match only after verifying content.
+   * A different or unverified existing object is never replaced.
+   */
+  ensureImmutableBook?(path: string, body: ArrayBuffer): Promise<'created' | 'remote-matches'>;
+
+  /**
    * Prepare each directory in `paths` (top-down) so a later write beneath it
    * succeeds. Idempotent. Providers whose writes need no separately created
    * parent may no-op: S3 has no directories, and OneDrive's path-addressed

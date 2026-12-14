@@ -147,3 +147,16 @@ test('a later note edit does not publish an older reading position', async () =>
       .sort(),
   ).toEqual(['mine', 'peer']);
 });
+
+test('a concurrent delete wins over the timestamp of a queued publication', async () => {
+  const peer = { ...book('mine'), deletedAt: 20 };
+  const backend = concurrentProvider(
+    JSON.stringify(index(book('mine'))),
+    JSON.stringify(index(peer)),
+  );
+  await new FileSyncEngine(backend.provider, {} as LocalStore).pushLibraryIndex(
+    index({ ...book('mine'), updatedAt: 100 }),
+    { allowedDeletions: new Map() },
+  );
+  expect(backend.read().books[0].deletedAt).toBe(20);
+});

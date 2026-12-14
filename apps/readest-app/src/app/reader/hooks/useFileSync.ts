@@ -152,6 +152,7 @@ export const useFileSync = (bookKey: string) => {
    * backend can be healthy while a sibling's session is expired, and each
    * must be notified (and re-armed) independently.
    */
+  const limitNotified = useRef(false);
   const authNotifiedRef = useRef(new Set<FileSyncBackendKind>());
 
   // Switching the enabled backend SET mid-session resets the per-book locks so
@@ -164,6 +165,7 @@ export const useFileSync = (bookKey: string) => {
     lastPulledAtRef.current = 0;
     editRevision.current += 1;
     dirtyRef.current = false;
+    limitNotified.current = false;
     authNotifiedRef.current.clear();
   }, [activeKindsKey]);
 
@@ -326,9 +328,22 @@ export const useFileSync = (bookKey: string) => {
   const handleSyncError = useCallback(
     (kind: FileSyncBackendKind, label: string, e: unknown) => {
       if (e instanceof FileSyncError && e.code === 'AUTH_FAILED') notifyAuthExpiredOnce(kind);
+      if (
+        kind === 'openreadR2' &&
+        e instanceof FileSyncError &&
+        e.status === 413 &&
+        !limitNotified.current
+      ) {
+        limitNotified.current = true;
+        eventDispatcher.dispatch('hint', {
+          bookKey,
+          timeout: 7000,
+          message: _('Reading data is too large to sync. Export your notes before reducing them.'),
+        });
+      }
       console.warn(label, kind, e);
     },
-    [notifyAuthExpiredOnce],
+    [notifyAuthExpiredOnce, bookKey, _],
   );
 
   /**
@@ -353,6 +368,7 @@ export const useFileSync = (bookKey: string) => {
       if (!wantProgress && !wantNotes) continue;
       try {
         await engine.pushBookConfig(book, config, ensureDeviceId(kind));
+        if (kind === 'openreadR2') limitNotified.current = false;
         recordFlow({ ...flowOf(kind, wantProgress), direction: 'push', bookTitle: book.title });
         // This backend's session is proven live — clear its own expired-auth
         // notice without touching a sibling's (still-expired) one.

@@ -1,6 +1,7 @@
 import { PAGES_CACHE_NAME } from '@serwist/next/worker';
 import type { PrecacheEntry, SerwistGlobalConfig } from 'serwist';
 import { NetworkFirst, CacheFirst, ExpirationPlugin, Serwist } from 'serwist';
+import { createFetchTimeout } from './utils/fetchTimeout';
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -21,6 +22,11 @@ const isAppPage = (url: URL) => url.origin === self.location.origin && isClientR
 const pageCacheKey = ({ origin, pathname }: URL) => `${origin}/${pathname.split('/')[1]}`;
 
 const PAGE_MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
+
+const isOpenReadShell = (response?: Response | null): response is Response =>
+  response?.status === 200 &&
+  !response.redirected &&
+  response.headers.get('Content-Type')?.includes('text/html') === true;
 
 // [CF-FORK] Network only, including failed navigations. Skip Serwist entirely.
 self.addEventListener('fetch', (event) => {
@@ -70,17 +76,30 @@ const serwist = new Serwist({
           {
             cacheKeyWillBeUsed: async ({ request }) => pageCacheKey(new URL(request.url)),
           },
+          ...(process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1'
+            ? [
+                {
+                  // Serving a followed redirect to a navigation is a network error.
+                  // Do not let an online slash redirect replace a valid cached shell.
+                  cacheWillUpdate: async ({ response }: { response: Response }) =>
+                    isOpenReadShell(response) ? response : null,
+                },
+              ]
+            : []),
           {
             // In a browser tab the reader is at /reader/<ids>, and
             // cacheOnNavigation saves it under that full path, which the key
             // above doesn't match. ExpirationPlugin has already run by now, so
             // apply the same age limit to the page found here.
             cachedResponseWillBeUsed: async ({ cacheName, cachedResponse, event }) => {
-              if (cachedResponse || !(event instanceof FetchEvent)) return cachedResponse;
+              const openRead = process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1';
+              const accepted = openRead && !isOpenReadShell(cachedResponse) ? null : cachedResponse;
+              if (accepted || !(event instanceof FetchEvent)) return accepted;
               const match = await caches.match(event.request.url, {
                 cacheName,
                 ignoreSearch: true,
               });
+              if (openRead && !isOpenReadShell(match)) return null;
               const savedAt = Date.parse(match?.headers.get('date') ?? '');
               if (savedAt < Date.now() - PAGE_MAX_AGE_SECONDS * 1000) return null;
               return match ?? null;
@@ -119,6 +138,21 @@ const serwist = new Serwist({
         ],
       }),
     },
+    ...(process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1'
+      ? [
+          {
+            matcher: ({ url }: { url: URL }) =>
+              url.origin === self.location.origin &&
+              /^\/_next\/static\/media\/.+\.wasm$/.test(url.pathname),
+            handler: new CacheFirst({
+              cacheName: 'openread-wasm',
+              plugins: [
+                new ExpirationPlugin({ maxEntries: 8, maxAgeSeconds: PAGE_MAX_AGE_SECONDS }),
+              ],
+            }),
+          },
+        ]
+      : []),
     // Other external resources
     {
       matcher: ({ url, request }) => {
@@ -155,6 +189,33 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
+      if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1') {
+        // The first navigation predates service-worker control. Cache the
+        // authenticated shells now, including the PWA start URL. Fetch the
+        // canonical Cloudflare asset URLs but keep the normalized cache keys.
+        const pages = await caches.open(PAGES_CACHE_NAME.html);
+        await Promise.all(
+          ['/', '/library/', '/reader/'].map(async (path) => {
+            const url = new URL(path, self.location.origin);
+            const timeout = createFetchTimeout(10000);
+            try {
+              const response = await fetch(url, {
+                headers: { Accept: 'text/html' },
+                credentials: 'same-origin',
+                redirect: 'error',
+                signal: timeout.signal,
+              });
+              if (isOpenReadShell(response)) await pages.put(pageCacheKey(url), response);
+            } catch {
+              // Keep a previously saved shell on a transient network failure.
+            } finally {
+              timeout.dispose();
+            }
+          }),
+        );
+        await caches.delete(REPLACING_MARKER);
+        return;
+      }
       if (!(await caches.has(REPLACING_MARKER))) return;
       const savedKinds = (await (await caches.open(PAGES_CACHE_NAME.html)).keys())
         .map(({ url }) => new URL(url))
@@ -185,10 +246,14 @@ self.addEventListener('activate', (event) => {
       ]);
       await Promise.all(
         [...urls].map(async (url) => {
+          const timeout = createFetchTimeout(3000);
           try {
-            const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
+            const response = await fetch(url, { signal: timeout.signal });
             if (response.ok) await pages.put(url, response);
-          } catch {}
+          } catch {
+          } finally {
+            timeout.dispose();
+          }
         }),
       );
       await caches.delete(REPLACING_MARKER);

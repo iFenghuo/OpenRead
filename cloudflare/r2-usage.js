@@ -27,17 +27,25 @@ export async function handleR2Usage(request, bucket, authenticate) {
       bookBytes: Object.fromEntries([...byBook].map(([hash, size]) => [hash, size.toString()])),
     });
   let cursor;
+  let lastKey;
+  const visitedCursors = new Set();
   try {
     for (let i = 0; i < maxPages; i++) {
-      const page = await bucket.list({ limit: 1000, ...(cursor ? { cursor } : {}) });
+      const page = await bucket.list({ limit: 1000, include: [], ...(cursor ? { cursor } : {}) });
       for (const object of page.objects) {
+        // The listing is ordered; never double-count a repeated page boundary.
+        if (typeof object.key === 'string' && object.key === lastKey) continue;
+        lastKey = object.key;
+        if (!Number.isSafeInteger(object.size) || object.size < 0)
+          throw new Error('Invalid R2 object size');
         const size = BigInt(object.size);
         used += size;
         const hash = /^Readest\/books\/([0-9a-f]{32})\/.+/.exec(object.key)?.[1];
         if (hash) byBook.set(hash, (byBook.get(hash) ?? 0n) + size);
       }
       if (!page.truncated) return result(true);
-      if (!page.cursor || page.cursor === cursor) throw new Error('Invalid R2 pagination');
+      if (!page.cursor || visitedCursors.has(page.cursor)) throw new Error('Invalid R2 pagination');
+      visitedCursors.add(page.cursor);
       cursor = page.cursor;
     }
     return result(false);

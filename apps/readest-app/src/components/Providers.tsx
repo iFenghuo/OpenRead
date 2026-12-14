@@ -47,6 +47,27 @@ import { cryptoSession } from '@/libs/crypto/session';
 import { useAppLockStore } from '@/store/appLockStore';
 import { initSettingsSync } from '@/services/sync/replicaSettingsSync';
 
+// The native Windows shell starts hidden and waits for a themed frame.
+// Browsers and other native platforms do not have this listener.
+export async function signalWindowsThemePaint(
+  appService: Pick<AppService, 'appPlatform' | 'isWindowsApp'>,
+): Promise<void> {
+  if (appService.appPlatform !== 'tauri' || !appService.isWindowsApp) return;
+
+  try {
+    const { emit } = await import('@tauri-apps/api/event');
+    // Two frames allow a paint. Hidden windows may not run rAF at all, so
+    // keep the fallback that lets the Windows shell reveal the ready window.
+    const painted = new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    });
+    await Promise.race([painted, new Promise<void>((resolve) => setTimeout(resolve, 100))]);
+    await emit('window-themed');
+  } catch {
+    // The Windows shell has its own timeout if the signal cannot be delivered.
+  }
+}
+
 // One-time, on first launch after this feature ships, decide how to handle
 // PostHog telemetry for the current install:
 //   - Existing user (settings file already on disk): preserve their current
@@ -150,24 +171,7 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
     loadDataTheme();
     if (appService) {
       initSystemThemeListener(appService);
-      // Windows: the main window is created hidden and only mapped once the
-      // themed page is painted (the shell listens for this event) — see
-      // lib.rs. Other platforms ignore it.
-      import('@tauri-apps/api/event')
-        .then(({ emit }) => {
-          // Emit only after the themed frame has actually been painted
-          // (two rAFs = one full render). Hidden windows never fire rAF,
-          // so race a short fallback timer — beyond it, the page is
-          // painted anyway and emitting immediately is the pre-existing
-          // verified behavior.
-          const painted = new Promise<void>((resolve) => {
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-          });
-          Promise.race([painted, new Promise<void>((r) => setTimeout(r, 100))]).then(() =>
-            emit('window-themed').catch(() => {}),
-          );
-        })
-        .catch(() => {});
+      void signalWindowsThemePaint(appService);
       const hadSettingsFilePromise = appService.exists(SETTINGS_FILENAME, 'Settings');
       appService.loadSettings().then(async (settings) => {
         const globalViewSettings = settings.globalViewSettings;

@@ -35,6 +35,13 @@ test('private R2 routes store books, restore progress and reject stale or unauth
   assert.equal(onOtherDevice.status, 200);
   assert.equal(await onOtherDevice.text(), 'synthetic book');
   assert.equal(onOtherDevice.headers.get('Cache-Control'), 'private, no-store');
+  const conflictingBody = 'different text';
+  assert.equal(conflictingBody.length, 'synthetic book'.length);
+  const duplicateCreate = await fetchWorker(book, {
+    method: 'PUT', body: conflictingBody, headers: { 'If-None-Match': '*' },
+  }, secondCookie);
+  assert.equal(duplicateCreate.status, 412);
+  assert.equal(await (await fetchWorker(book)).text(), 'synthetic book');
   const listing = await (await fetchWorker('/api/openread/files/Readest/books/test?list')).json();
   assert.equal(listing[0].name, '测试.epub');
 
@@ -79,4 +86,23 @@ test('the Worker rewrites authenticated HTML so an already-unlocked browser also
   assert.equal(result.status, 200);
   assert.match(await result.text(), /<head><script defer src="\/api\/openread\/unlock\.js"><\/script>/);
   assert.equal(result.headers.get('Cache-Control'), 'private, no-store');
+});
+
+test('a known-size index over 5 MiB streams into a conditional write without multipart', async () => {
+  const cookie = await login();
+  const body = ' '.repeat(5242881);
+  let written = 0;
+  const BUCKET = {
+    async put(key, stream, { onlyIf }) {
+      assert.equal(key, 'Readest/library.json');
+      assert.equal(onlyIf.etagDoesNotMatch, '*');
+      for await (const chunk of stream) written += chunk.byteLength;
+      return { httpEtag: '"new"' };
+    },
+  };
+  const response = await call('/api/openread/files/Readest/library.json', {
+    method: 'PUT', headers: { Cookie: cookie, 'Content-Length': String(body.length), 'If-None-Match': '*' }, body,
+  }, { ...fixture, BUCKET });
+  assert.equal(response.status, 201);
+  assert.equal(written, body.length);
 });

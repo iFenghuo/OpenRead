@@ -49,6 +49,7 @@ const s3: S3Settings = {
 };
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.clearAllMocks();
   resetFileSyncProviderCache();
 });
@@ -84,6 +85,17 @@ describe('checkFileSyncBackend', () => {
 });
 
 describe('createFileSyncProvider', () => {
+  test('keeps R2 and rejects restored legacy integration settings in OpenRead', async () => {
+    vi.stubEnv('NEXT_PUBLIC_OPENREAD_WORKERS', '1');
+    expect(await createFileSyncProvider('openreadR2', { webdav, s3 })).toBeTruthy();
+    for (const kind of ['webdav', 's3', 'gdrive', 'onedrive', 'icloud'] as const) {
+      expect(await createFileSyncProvider(kind, { webdav, s3 })).toBeNull();
+    }
+    expect(await checkFileSyncBackend('webdav', { webdav })).toBe(false);
+    expect(buildGoogleDriveProvider).not.toHaveBeenCalled();
+    expect(webdavClient.checkConnection).not.toHaveBeenCalled();
+  });
+
   test('builds a WebDAV provider from its settings', async () => {
     const provider = await createFileSyncProvider('webdav', { webdav });
     expect(provider?.rootPath).toBe('/');

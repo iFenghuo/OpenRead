@@ -1,5 +1,4 @@
 import { jwtDecode } from 'jwt-decode';
-import { supabase } from '@/utils/supabase';
 import { UserPlan } from '@/types/quota';
 import {
   DEFAULT_DAILY_TRANSLATION_QUOTA,
@@ -299,6 +298,13 @@ export const getDailyTranslationPlanData = (token: string) => {
   };
 };
 
+// Put the import in the compile-time branch itself. An early return alone
+// still leaves the async SDK chunk in Webpack's graph and the PWA precache.
+const loadHostedSupabase = () =>
+  process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1'
+    ? Promise.reject(new Error('Readest accounts are disabled in OpenRead'))
+    : import('@/utils/supabase');
+
 export const getAccessToken = async (): Promise<string | null> => {
   if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1') return null;
   // In browser context there might be two instances of supabase one in the app route
@@ -307,6 +313,7 @@ export const getAccessToken = async (): Promise<string | null> => {
   if (isWebAppPlatform()) {
     return localStorage.getItem('token') ?? null;
   }
+  const { supabase } = await loadHostedSupabase();
   const { data } = await supabase.auth.getSession();
   return data?.session?.access_token ?? null;
 };
@@ -327,18 +334,20 @@ export const getUserID = async (): Promise<string | null> => {
     const user = localStorage.getItem('user') ?? '{}';
     return JSON.parse(user).id ?? null;
   }
+  const { supabase } = await loadHostedSupabase();
   const { data } = await supabase.auth.getSession();
   return data?.session?.user?.id ?? null;
 };
 
 export const validateUserAndToken = async (authHeader: string | null | undefined) => {
-  if (!authHeader) return {};
+  if (!authHeader || process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1') return {};
 
   const token = authHeader.replace('Bearer ', '');
   // getClaims verifies asymmetric (ES256) tokens locally against the cached JWKS, so API
   // routes skip a GET /auth/v1/user round trip per request. HS256 tokens (legacy secret,
   // self-hosted) still fall back to getUser inside getClaims.
   try {
+    const { supabase } = await loadHostedSupabase();
     const { data, error } = await supabase.auth.getClaims(token);
     const claims = data?.claims;
     // The anon and service-role keys are JWTs too.

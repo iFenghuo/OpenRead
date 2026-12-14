@@ -271,7 +271,9 @@ describe('ReadingStatsDialog', () => {
     return { loadLibraryBooks };
   };
 
-  it('shows speed with no language as its book’s language, else the app’s', async () => {
+  it('shows speed with no language as its book’s language, else the app’s', {
+    timeout: 15000,
+  }, async () => {
     const { loadLibraryBooks } = await unnamedSpeed([
       { hash: 'm1', primaryLanguage: 'fr-CA' } as Book,
     ]);

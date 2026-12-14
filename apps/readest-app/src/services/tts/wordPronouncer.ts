@@ -1,4 +1,4 @@
-import { AppService } from '@/types/system';
+import type { AppService } from '@/types/system';
 import { EdgeSpeechTTS, EdgeTTSPayload } from '@/libs/edgeTTS';
 import { isTauriAppPlatform } from '@/services/environment';
 import { isSameLang } from '@/utils/lang';
@@ -24,7 +24,7 @@ const DEFAULT_EDGE_VOICE = 'en-US-AriaNeural';
 export type PronounceStatus = 'playing' | 'ended' | 'error';
 
 export interface PronounceWordOptions {
-  appService?: AppService | null;
+  appService?: Pick<AppService, 'isMobileApp'> | null;
 }
 
 // Choose an Edge voice for a language: the user's preferred Edge voice for that
@@ -107,7 +107,7 @@ const speakViaFallback = async (
 ): Promise<void> => {
   // Web Speech is the reader's built-in engine on desktop/web; on the mobile
   // app the native TTS plugin is what actually produces audio.
-  const client: TTSClient = options.appService?.isMobile
+  const client: TTSClient = options.appService?.isMobileApp
     ? new NativeTTSClient()
     : new WebSpeechClient();
   fallbackClient = client;

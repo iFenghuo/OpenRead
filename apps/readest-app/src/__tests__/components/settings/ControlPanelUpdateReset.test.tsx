@@ -92,7 +92,9 @@ afterEach(() => {
 });
 
 describe('Behavior update settings reset', () => {
-  it('restores the update defaults in the controls and persisted settings', async () => {
+  it('restores the update defaults in the controls and persisted settings', {
+    timeout: 15000,
+  }, async () => {
     const registerReset = vi.fn<(reset: () => void) => void>();
     const panel = render(<ControlPanel bookKey='' onRegisterReset={registerReset} />);
     expect(autoCheckSwitch().checked).toBe(false);

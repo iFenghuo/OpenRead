@@ -1,0 +1,15 @@
+{
+  "name": "@openread/native-tools",
+  "private": true,
+  "devDependencies": {
+    "@sentry/cli": "^2.39.1",
+    "@tauri-apps/cli": "2.11.4",
+    "@vitest/browser-webdriverio": "^4.1.11",
+    "@wdio/cli": "^9.25.0",
+    "@wdio/globals": "^9.23.0",
+    "@wdio/local-runner": "^9.24.0",
+    "@wdio/mocha-framework": "^9.24.0",
+    "@wdio/spec-reporter": "^9.24.0",
+    "@wdio/types": "^9.24.0"
+  }
+}

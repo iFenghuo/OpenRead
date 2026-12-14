@@ -2,6 +2,7 @@
 
 # dependencies
 /node_modules
+/apps/node_modules/
 /.pnp
 .pnp.js
 .yarn/install-state.gz
@@ -62,3 +63,4 @@ apps/readest.koplugin/native/localsend-bin/target/
 
 # scripts/tauri.mjs parks the wry Cargo.lock here during a Linux CEF build
 /Cargo.lock.wry
+/apps/.openread-*/

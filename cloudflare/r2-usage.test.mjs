@@ -70,3 +70,31 @@ test('existing installations receive the OpenRead manifest at the old URL', asyn
   const response = await call('/manifest.json', { headers: { Cookie } }, fixture);
   assert.deepEqual(await response.json(), { name: 'OpenRead' });
 });
+
+
+test('deduplicates an overlapping page boundary without counting another key twice', async () => {
+  const boundary = { key: `Readest/books/${small}/cover.png`, size: 12 };
+  const bucket = { list: async ({ cursor, include }) => {
+    assert.deepEqual(include, []);
+    return cursor
+      ? { truncated: false, objects: [boundary, { key: 'other', size: 4 }] }
+      : { truncated: true, cursor: 'next', objects: [boundary] };
+  }};
+  const response = await handleR2Usage(req(), bucket, () => {});
+  assert.deepEqual(await response.json(), {
+    usedBytes: '16', capacityLimitBytes: null, complete: true, bookBytes: { [small]: '12' },
+  });
+});
+
+test('rejects a repeated cursor and invalid sizes instead of reporting inflated usage', async () => {
+  let calls = 0;
+  const cyclic = await handleR2Usage(req(), { list: async () => ({
+    objects: [], cursor: ['a', 'b', 'a'][calls++], truncated: true,
+  }) }, () => {});
+  assert.equal(cyclic.status, 503);
+  assert.equal(calls, 3);
+  const negative = await handleR2Usage(req(), {
+    list: async () => ({ objects: [{ key: 'broken', size: -1 }], truncated: false }),
+  }, () => {});
+  assert.equal(negative.status, 503);
+});

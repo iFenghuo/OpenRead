@@ -67,6 +67,7 @@ import { createAppLocalStore } from '@/services/sync/file/appLocalStore';
 import { FileSyncEngine } from '@/services/sync/file/engine';
 import { publishOpenReadBook } from '@/services/sync/file/openreadCloudLibrary';
 import {
+  type ImportContext,
   publishPendingOpenReadImport,
   resumeOpenReadImports,
 } from '@/services/sync/file/openreadPendingImports';
@@ -138,6 +139,7 @@ import Spinner from '@/components/Spinner';
 import LibraryHeader from './components/LibraryHeader';
 import Bookshelf from './components/Bookshelf';
 import ImportMenuPopup from './components/ImportMenuPopup';
+import OpenReadPendingUploadsDialog from './components/OpenReadPendingUploadsDialog';
 import GroupHeader from './components/GroupHeader';
 import FailedImportsDialog, { FailedImport } from './components/FailedImportsDialog';
 import ImportFromFolderDialog, {
@@ -322,6 +324,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const [showWebSources, setShowWebSources] = useState(false);
   const [showImportNovel, setShowImportNovel] = useState(false);
   const [showImportPastedText, setShowImportPastedText] = useState(false);
+  const [showPendingUploads, setShowPendingUploads] = useState(false);
   const [importMenuAnchor, setImportMenuAnchor] = useState<HTMLElement | null>(null);
   const [loading, setLoading] = useState(false);
   // Seed from the library store: if we already have books in memory (the
@@ -452,8 +455,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           provider,
           createAppLocalStore({ appService, settings, envConfig }),
         );
-        const books = await resumeOpenReadImports((book, file, cover) =>
-          publishOpenReadBook(provider, engine, book, file, cover),
+        const books = await resumeOpenReadImports((book, file, cover, context) =>
+          publishOpenReadBook(provider, engine, book, file, cover, context),
         );
         if (!disposed && books.length) {
           await useLibraryStore.getState().updateBooks(envConfig, books);
@@ -464,10 +467,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         running = false;
       }
     };
+    const retry = window.setInterval(resume, 60000);
     window.addEventListener('online', resume);
     void resume();
     return () => {
       disposed = true;
+      window.clearInterval(retry);
       window.removeEventListener('online', resume);
     };
   }, [appService, envConfig, libraryLoadedFromDisk]);
@@ -820,6 +825,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     isInitiating.current = true;
 
     const initLogin = async () => {
+      // Legacy browser settings may still request hosted login, which OpenRead does not serve.
+      if (process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1') return;
       const appService = await envConfig.getAppService();
       const settings = await appService.loadSettings();
       if (token && user) {
@@ -1107,6 +1114,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       effectiveFiles.push(selectedFile);
     }
 
+    const provider =
+      process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' ? createOpenReadR2Provider() : null;
     const processFile = async (
       selectedFile: (typeof effectiveFiles)[number],
     ): Promise<Book | null> => {
@@ -1144,8 +1153,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         // `externalLibraryFolders` and incorrectly fall back to copy
         // mode. Pulling the latest snapshot from zustand fixes this.
         const liveSettings = useSettingsStore.getState().settings;
-        const provider =
-          process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' ? createOpenReadR2Provider() : null;
+
         const engine = provider
           ? new FileSyncEngine(
               provider,
@@ -1172,8 +1180,15 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
                     book,
                     file,
                     cover,
-                    (queuedBook, queuedFile, queuedCover) =>
-                      publishOpenReadBook(provider, engine, queuedBook, queuedFile, queuedCover),
+                    (queuedBook, queuedFile, queuedCover, context) =>
+                      publishOpenReadBook(
+                        provider,
+                        engine,
+                        queuedBook,
+                        queuedFile,
+                        queuedCover,
+                        context,
+                      ),
                   ),
               }),
           },
@@ -1487,6 +1502,22 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const getImportTargetGroupId = () => {
     const groupBy = getActiveBookshelfGroupBy(settings, searchParams);
     return groupBy === LibraryGroupByType.Group ? searchParams?.get('group') || '' : '';
+  };
+
+  const publishQueuedBook = (
+    book: Book,
+    file: File,
+    cover: Blob | null,
+    context: ImportContext,
+  ) => {
+    if (!appService) return Promise.reject(new Error('OpenRead is not ready'));
+    const provider = createOpenReadR2Provider();
+    const settings = useSettingsStore.getState().settings;
+    const engine = new FileSyncEngine(
+      provider,
+      createAppLocalStore({ appService, settings, envConfig }),
+    );
+    return publishOpenReadBook(provider, engine, book, file, cover, context);
   };
 
   const handleImportBooksFromFiles = async () => {
@@ -2186,6 +2217,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
               onPullLibrary={pullLibrary}
               onImportBooksFromFiles={handleImportBooksFromFiles}
               onImportPastedText={() => setShowImportPastedText(true)}
+              onOpenPendingUploads={() => setShowPendingUploads(true)}
               onImportBooksFromDirectory={
                 appService?.canReadExternalDir ? handleImportBooksFromDirectory : undefined
               }
@@ -2337,6 +2369,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           onClose={() => setImportMenuAnchor(null)}
           onImportBooksFromFiles={handleImportBooksFromFiles}
           onImportPastedText={() => setShowImportPastedText(true)}
+          onOpenPendingUploads={() => setShowPendingUploads(true)}
           onImportBooksFromDirectory={
             appService?.canReadExternalDir ? handleImportBooksFromDirectory : undefined
           }
@@ -2377,6 +2410,15 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         onClose={() => setShowAddFeed(false)}
         onSubmit={handleAddFeedSubmit}
       />
+      {process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' && showPendingUploads && (
+        <OpenReadPendingUploadsDialog
+          onClose={() => setShowPendingUploads(false)}
+          publish={publishQueuedBook}
+          onPublished={async (book) => {
+            await useLibraryStore.getState().updateBooks(envConfig, [book]);
+          }}
+        />
+      )}
       {failedImportsModal && (
         <FailedImportsDialog
           failedImports={failedImportsModal}

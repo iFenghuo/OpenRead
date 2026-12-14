@@ -42,6 +42,7 @@ const fakeProvider = (
       opts.captured?.writes.push({ path, body });
     }),
   writeBinary: opts.writeBinary ?? (async () => {}),
+  ensureImmutableBook: opts.ensureImmutableBook,
   ensureDir: opts.ensureDir ?? (async () => {}),
   deleteDir: opts.deleteDir ?? (async () => {}),
   uploadStream: opts.uploadStream,
@@ -121,6 +122,60 @@ describe('FileSyncEngine.pushBookFile — streaming upload', () => {
 
     expect(res).toEqual({ uploaded: true });
     expect(uploadStream).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('FileSyncEngine.pushBookFile — immutable provider capability', () => {
+  const bytes = new Uint8Array([1, 2, 3]).buffer;
+
+  test.each([
+    ['created', { uploaded: true }],
+    ['remote-matches', { uploaded: false, reason: 'remote-matches' }],
+  ] as const)('uses the exclusive create-only path for %s', async (outcome, expected) => {
+    const ensureImmutableBook = vi.fn(async () => outcome);
+    const writeBinary = vi.fn(async () => {});
+    const uploadStream = vi.fn(async () => true);
+    const head = vi.fn(async () => null);
+    const provider = fakeProvider({ ensureImmutableBook, writeBinary, uploadStream, head });
+    const store = fakeStore({ loadBookFile: async () => ({ bytes, size: bytes.byteLength }) });
+
+    await expect(new FileSyncEngine(provider, store).pushBookFile(makeBook('h1'))).resolves.toEqual(
+      expected,
+    );
+    expect(ensureImmutableBook).toHaveBeenCalledWith('/Readest/books/h1/Book h1.epub', bytes);
+    expect(head).not.toHaveBeenCalled();
+    expect(writeBinary).not.toHaveBeenCalled();
+    expect(uploadStream).not.toHaveBeenCalled();
+  });
+
+  test('never falls back after a conflict', async () => {
+    const failure = new FileSyncError('Stored original preserved', 'CONFLICT', 412);
+    const ensureImmutableBook = vi.fn().mockRejectedValue(failure);
+    const writeBinary = vi.fn(async () => {});
+    const provider = fakeProvider({ ensureImmutableBook, writeBinary });
+    const source = { bytes, size: bytes.byteLength };
+    const store = fakeStore({
+      loadBookFile: async () => source,
+      loadBookCover: async () => source,
+    });
+    const engine = new FileSyncEngine(provider, store);
+    await expect(engine.pushBookFile(makeBook('h1'))).rejects.toBe(failure);
+    expect(writeBinary).not.toHaveBeenCalled();
+
+    // Covers are mutable and should continue to use the standard writer.
+    await expect(engine.pushBookCover(makeBook('h1'))).resolves.toEqual({ uploaded: true });
+    expect(ensureImmutableBook).toHaveBeenCalledTimes(1);
+    expect(writeBinary).toHaveBeenCalledWith('/Readest/books/h1/cover.png', bytes, 'image/png');
+  });
+
+  test('does not ask the provider to create a body if there is no local source', async () => {
+    const ensureImmutableBook = vi.fn();
+    const engine = new FileSyncEngine(fakeProvider({ ensureImmutableBook }), fakeStore());
+    await expect(engine.pushBookFile(makeBook('h1'))).resolves.toEqual({
+      uploaded: false,
+      reason: 'no-source',
+    });
+    expect(ensureImmutableBook).not.toHaveBeenCalled();
   });
 });
 
@@ -1230,4 +1285,140 @@ test('R2 must not discover an uncommitted upload or restore filtered sample rows
   });
   expect(list).not.toHaveBeenCalled();
   expect(addBookToLibrary).not.toHaveBeenCalled();
+});
+
+test('OpenRead overlaps directory verification but admits only verified books in index order', async () => {
+  const hashes = Array.from({ length: 9 }, (_, index) => `cloud-${index}`);
+  const noBody = hashes[3]!;
+  const gone = makeBook('deleted', { deletedAt: 10 });
+  const index = JSON.stringify({
+    schemaVersion: 1,
+    updatedAt: 1,
+    books: [...hashes.map((hash) => makeBook(hash)), gone],
+  });
+  const releases = new Map<string, () => void>();
+  const finished: string[] = [];
+  const begun: string[] = [];
+  let inFlight = 0;
+  let peak = 0;
+  const list = vi.fn(async (path: string) => {
+    const hash = path.split('/').at(-1)!;
+    inFlight++;
+    peak = Math.max(peak, inFlight);
+    if (hash === hashes[0]) await new Promise<void>((resolve) => releases.set(hash, resolve));
+    else await Promise.resolve();
+    inFlight--;
+    finished.push(hash);
+    return [
+      { name: 'config.json', path: path + '/config.json', isDirectory: false },
+      { name: 'cover.png', path: path + '/cover.png', isDirectory: false },
+      ...(hash === noBody
+        ? []
+        : [{ name: 'Verified book.pdf', path: path + '/Verified book.pdf', isDirectory: false }]),
+    ];
+  });
+  const provider = fakeProvider({
+    list,
+    readText: async (path) => (path.endsWith('/library.json') ? index : null),
+    readBinary: async () => null,
+  });
+  const addBookToLibrary = vi.fn<(book: Book) => Promise<void>>(async () => {});
+  const run = new FileSyncEngine(provider, fakeStore({ addBookToLibrary })).syncLibrary([], {
+    strategy: 'receive',
+    syncBooks: true,
+    deviceId: 'reader',
+    indexedBooksOnly: true,
+    concurrency: 10,
+    onProgress: ({ book }) => begun.push(book.hash),
+  });
+  try {
+    await vi.waitFor(() => expect(finished).toHaveLength(hashes.length - 1));
+    expect(begun).toEqual([]);
+  } finally {
+    releases.get(hashes[0]!)?.();
+  }
+  await expect(run).resolves.toMatchObject({ booksAdded: hashes.length - 1 });
+  expect(peak).toBe(6);
+  expect(list.mock.calls.map(([path]) => path)).toEqual(
+    hashes.map((hash) => '/Readest/books/' + hash),
+  );
+  expect(begun).toEqual(hashes.filter((hash) => hash !== noBody));
+  expect(addBookToLibrary.mock.calls.map(([book]) => book.format)).toEqual(
+    Array(hashes.length - 1).fill('PDF'),
+  );
+});
+
+test('OpenRead makes the first verified window visible before a later directory finishes', async () => {
+  const hashes = Array.from({ length: 24 }, (_, index) => `cloud-${index}`);
+  const index = JSON.stringify({
+    schemaVersion: 1,
+    updatedAt: 1,
+    books: hashes.map((hash) => makeBook(hash)),
+  });
+  let finishLastDirectory: (() => void) | undefined;
+  const list = vi.fn(async (path: string) => {
+    if (path.endsWith('/cloud-23')) {
+      await new Promise<void>((resolve) => {
+        finishLastDirectory = resolve;
+      });
+    }
+    return [{ name: 'Verified.epub', path: path + '/Verified.epub', isDirectory: false }];
+  });
+  const addBookToLibrary = vi.fn<(book: Book) => Promise<void>>(async () => {});
+  const provider = fakeProvider({
+    list,
+    readText: async (path) => (path.endsWith('/library.json') ? index : null),
+    readBinary: async () => null,
+  });
+  const run = new FileSyncEngine(provider, fakeStore({ addBookToLibrary })).syncLibrary([], {
+    strategy: 'receive',
+    syncBooks: true,
+    deviceId: 'reader',
+    indexedBooksOnly: true,
+    concurrency: 6,
+  });
+  try {
+    await vi.waitFor(() => expect(finishLastDirectory).toBeDefined());
+    expect(addBookToLibrary.mock.calls.map(([book]) => book.hash)).toEqual(hashes.slice(0, 12));
+  } finally {
+    finishLastDirectory?.();
+  }
+  await expect(run).resolves.toMatchObject({ booksAdded: 24 });
+});
+
+test('OpenRead resumes an interrupted shelf even though the index has the same ETag', async () => {
+  const hashes = Array.from({ length: 24 }, (_, index) => `cloud-${index}`);
+  const index = JSON.stringify({
+    schemaVersion: 1,
+    updatedAt: 1,
+    books: hashes.map((hash) => makeBook(hash)),
+  });
+  const auth = new FileSyncError('Session expired', 'AUTH_FAILED', 401);
+  let authenticated = false;
+  const provider = fakeProvider({
+    head: async () => ({ etag: '"unchanged-index"' }),
+    readText: async (path) => (path.endsWith('/library.json') ? index : null),
+    readBinary: async () => null,
+    list: async (path) => {
+      if (!authenticated && path.endsWith('/cloud-12')) throw auth;
+      return [{ name: 'Verified.epub', path: path + '/Verified.epub', isDirectory: false }];
+    },
+  });
+  const addBookToLibrary = vi.fn<(book: Book) => Promise<void>>(async () => {});
+  const engine = new FileSyncEngine(provider, fakeStore({ addBookToLibrary }));
+  const options = {
+    strategy: 'receive',
+    syncBooks: true,
+    deviceId: 'reader',
+    indexedBooksOnly: true,
+  } as const;
+  await expect(engine.syncLibrary([], options)).rejects.toBe(auth);
+  const alreadyLocal = addBookToLibrary.mock.calls.map(([book]) => book);
+  expect(alreadyLocal.map((book) => book.hash)).toEqual(hashes.slice(0, 12));
+
+  authenticated = true;
+  await expect(engine.syncLibrary(alreadyLocal, options)).resolves.toMatchObject({
+    booksAdded: 12,
+  });
+  expect(addBookToLibrary.mock.calls.map(([book]) => book.hash)).toEqual(hashes);
 });

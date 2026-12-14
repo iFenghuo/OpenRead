@@ -1,0 +1,33 @@
+name: OpenRead Web
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      GOMAXPROCS: '2'
+      NODE_OPTIONS: --max-old-space-size=3400
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - run: node scripts/prepare-openread-sources.mjs
+      - run: pnpm --filter @readest/readest-app... install --frozen-lockfile
+      - run: node --test cloudflare/*.test.mjs apps/readest-app/scripts/openread-build-output.checks.mjs
+      - run: pnpm --filter @readest/readest-app lint
+      - run: pnpm --filter @readest/readest-app test --run openread service-worker.test services/sync/file/ next-config.test useFileSync.test
+      - run: pnpm --filter @readest/readest-app exec playwright install --with-deps chromium
+      - run: pnpm --filter @readest/readest-app test:browser openread
+      - run: pnpm --filter @readest/readest-app build:openread
+      - run: node scripts/test-openread.mjs

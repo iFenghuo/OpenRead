@@ -17,6 +17,7 @@ type Route = {
     options: {
       cacheName?: string;
       plugins?: {
+        cacheWillUpdate?: (options: { response: Response }) => Promise<Response | null>;
         cachedResponseWillBeUsed?: CachedResponseWillBeUsed;
         cacheKeyWillBeUsed?: CacheKeyWillBeUsed;
       }[];
@@ -251,6 +252,26 @@ describe('service worker page cache', () => {
     expect(await savedBody('/'), 'a kind of page not saved before stays unsaved').toBeUndefined();
   });
 
+  test('can refill a legacy page cache when AbortSignal.timeout is unavailable', async () => {
+    registration.active = {};
+    openWindows = [{ url: `${ORIGIN}/library` }];
+    const original = Object.getOwnPropertyDescriptor(AbortSignal, 'timeout');
+    Object.defineProperty(AbortSignal, 'timeout', { configurable: true, value: undefined });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('fresh'));
+    vi.useFakeTimers();
+    try {
+      await fire('install');
+      await fire('activate');
+      expect(await savedBody('/library')).toBe('fresh');
+      expect(fetchMock.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+      if (original) Object.defineProperty(AbortSignal, 'timeout', original);
+      else Reflect.deleteProperty(AbortSignal, 'timeout');
+    }
+  });
+
   test('keeps the saved pages on a first install', async () => {
     await (await caches.open(PAGES_CACHE_NAME.html)).put(`${ORIGIN}/library`, saved('library'));
 
@@ -271,5 +292,100 @@ describe('service worker page cache', () => {
     await fire('install');
 
     expect(await savedBody('/library'), 'the saved pages are kept').toBe('library');
+  });
+});
+
+describe('OpenRead offline shells', () => {
+  const html = (body: string, status = 200) =>
+    new Response(body, { status, headers: { 'Content-Type': 'text/html' } });
+  const redirectedHtml = () =>
+    Object.defineProperty(html('redirected shell'), 'redirected', { value: true });
+
+  beforeEach(async () => {
+    vi.stubEnv('NEXT_PUBLIC_OPENREAD_WORKERS', '1');
+    vi.resetModules();
+    await import('@/sw');
+    return () => vi.unstubAllEnvs();
+  });
+
+  test('warms first-launch shells when AbortSignal.timeout is unavailable', async () => {
+    const original = Object.getOwnPropertyDescriptor(AbortSignal, 'timeout');
+    Object.defineProperty(AbortSignal, 'timeout', { configurable: true, value: undefined });
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (url) => html('shell ' + new URL(String(url)).pathname));
+    vi.useFakeTimers();
+    try {
+      await fire('activate');
+      expect(await savedBody('/library')).toBe('shell /library/');
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(fetchMock.mock.calls.every(([, init]) => init?.signal instanceof AbortSignal)).toBe(
+        true,
+      );
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+      if (original) Object.defineProperty(AbortSignal, 'timeout', original);
+      else Reflect.deleteProperty(AbortSignal, 'timeout');
+    }
+  });
+
+  test('primes canonical Cloudflare assets under normalized keys without caching the gate', async () => {
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const path = new URL(String(url)).pathname;
+      return html(path, path === '/reader/' ? 401 : 200);
+    });
+
+    await fire('install');
+    await fire('activate');
+    expect(fetcher.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+      '/',
+      '/library/',
+      '/reader/',
+    ]);
+    expect(fetcher.mock.calls.map(([, options]) => options?.redirect)).toEqual([
+      'error',
+      'error',
+      'error',
+    ]);
+    expect(await savedBody('/')).toBe('/');
+    expect(await savedBody('/library')).toBe('/library/');
+    expect(await savedBody('/reader')).toBeUndefined();
+  });
+
+  test('normalizes slash aliases and does not let redirect or gate responses overwrite a shell', async () => {
+    const plugins = routeFor('/library/')?.handler.options.plugins ?? [];
+    const key = plugins.find((plugin) => plugin.cacheKeyWillBeUsed)?.cacheKeyWillBeUsed;
+    expect(key).toBeDefined();
+    for (const path of ['/library', '/library/']) {
+      expect(await key!({ request: new Request(ORIGIN + path), mode: 'read' })).toBe(
+        ORIGIN + '/library',
+      );
+    }
+    const canSave = plugins.find((plugin) => plugin.cacheWillUpdate)?.cacheWillUpdate;
+    expect(canSave).toBeDefined();
+    const shell = html('cached shell');
+    expect(await canSave!({ response: shell })).toBe(shell);
+    for (const response of [redirectedHtml(), Response.error(), html('blocked', 401)]) {
+      expect(await canSave!({ response })).toBeNull();
+    }
+  });
+
+  test('ignores a stale followed redirect while preserving the working fallback', async () => {
+    const fallback = routeFor('/reader/')?.handler.options.plugins?.find(
+      (plugin) => plugin.cachedResponseWillBeUsed,
+    )?.cachedResponseWillBeUsed;
+    expect(fallback).toBeDefined();
+    const url = ORIGIN + '/reader/';
+    const event = new FetchEvent('fetch', { request: new Request(url) });
+    const lookup = (cachedResponse: Response) =>
+      fallback!({ cacheName: PAGES_CACHE_NAME.html, cachedResponse, event });
+    const pages = await caches.open(PAGES_CACHE_NAME.html);
+    const shell = html('canonical reader');
+    await pages.put(url, shell);
+    expect(await lookup(redirectedHtml())).toBe(shell);
+    await pages.put(url, redirectedHtml());
+    expect(await lookup(redirectedHtml())).toBeNull();
+    expect(await lookup(shell)).toBe(shell);
   });
 });

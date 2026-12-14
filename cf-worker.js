@@ -12,7 +12,8 @@ import { handleR2Usage, r2UsagePath } from './cloudflare/r2-usage.js';
 const davRoute = /^\/dav(?:\/|$)/;
 const logRoute = /^\/logs(?:\/|$)/;
 const syncDocument = /(?:^|\/)Readest\/(?:library\.json|books\/[^/]+\/config\.json)$/;
-const maxConditionalBytes = 5 * 1024 * 1024;
+const maxBufferedBytes = 5 * 1024 * 1024;
+const maxMetadataBytes = 64 * 1024 * 1024;
 const reply = (status, body = null, headers = {}) => new Response(body, { status, headers });
 const fail = (status, message) => {
   throw Object.assign(new Error(message), { status });
@@ -104,13 +105,19 @@ async function accessObject(req, b, k) {
         return reply(428, 'Refresh OpenRead before syncing; a version is required');
       }
       if (onlyIf) {
-        // R2 multipart completion cannot enforce a condition. Bound the buffer
-        // and use one conditional PUT so a stale update cannot replace data.
+        // Pass fixed-size bodies straight through to one atomic R2 write. Only
+        // streams without a known size need buffering (multipart has no CAS).
+        if (req.body && req.headers.has('Content-Length')) {
+          if (syncDocument.test(k) && Number(req.headers.get('Content-Length')) > maxMetadataBytes)
+            return reply(413, 'Sync metadata exceeds 64 MiB');
+          const object = await b.put(k, req.body, { httpMetadata, onlyIf });
+          return object ? reply(201, null, { ETag: object.httpEtag }) : reply(412, 'File changed');
+        }
         let length = 0;
         const chunks = [];
         for await (const chunk of req.body ?? []) {
           length += chunk.byteLength;
-          if (length > maxConditionalBytes) return reply(413, 'Sync metadata exceeds 5 MiB');
+          if (length > maxBufferedBytes) return reply(413, 'Sync metadata exceeds 5 MiB');
           chunks.push(chunk);
         }
         const body = new Uint8Array(length);

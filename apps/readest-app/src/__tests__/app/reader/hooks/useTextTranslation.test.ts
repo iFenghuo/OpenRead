@@ -488,22 +488,23 @@ describe('useTextTranslation', () => {
     const { rerender, unmount } = renderHook(() => useTextTranslation('book-1', view));
     settings = { ...viewSettings, translationEnabled: true };
     rerender();
-    onIntersect(
-      [{ isIntersecting: true, target: paragraph } as unknown as IntersectionObserverEntry],
-      {} as IntersectionObserver,
-    );
-    await waitFor(() => expect(translate).toHaveBeenCalled());
-    // Let the translation resolve and queue its batch, well inside the 50 ms window.
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    unmount();
-    await new Promise((resolve) => setTimeout(resolve, 120));
-
-    expect(paragraph.querySelector('.translation-target')).toBeNull();
-
-    view.remove();
-    readerState.getViewSettings = getViewSettings;
-    vi.unstubAllGlobals();
+    vi.useFakeTimers();
+    try {
+      onIntersect(
+        [{ isIntersecting: true, target: paragraph } as unknown as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(translate).toHaveBeenCalled();
+      unmount();
+      await vi.advanceTimersByTimeAsync(120);
+      expect(paragraph.querySelector('.translation-target')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      view.remove();
+      readerState.getViewSettings = getViewSettings;
+      vi.unstubAllGlobals();
+    }
   });
 
   it('disconnects its observers on unmount when translation was enabled after mount', () => {

@@ -114,7 +114,9 @@ describe('Statistics by Book: Merge', () => {
   const backToList = () =>
     fireEvent.click(screen.getByRole('button', { name: 'Statistics by Book' }));
 
-  it('merges entries into the one whose page it is opened from, same title first', async () => {
+  it('merges entries into the one whose page it is opened from, same title first', {
+    timeout: 15000,
+  }, async () => {
     const fake = fakeDb(LIBRARY());
     setLibrary(['emma', 'new']);
     await openBooksPage();

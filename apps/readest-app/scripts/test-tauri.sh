@@ -57,7 +57,7 @@ echo "Starting Tauri app with webdriver (no-watch, skip beforeDevCommand)..."
 # tauri treats as a remote origin (served from vitest's port, not the devUrl).
 # It is excluded from app.security.capabilities in tauri.conf.json, so it only
 # exists in this harness run.
-dotenv -e .env.tauri -- tauri dev --features webdriver --no-watch \
+dotenv -e .env.tauri -- node scripts/run-native-tool.mjs tauri dev --features webdriver --no-watch \
   --config '{"build":{"beforeDevCommand":""},"app":{"security":{"capabilities":["default","desktop-capability","webdriver-remote"]}}}' &
 TAURI_PID=$!
 

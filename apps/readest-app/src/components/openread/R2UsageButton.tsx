@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MdStorage } from 'react-icons/md';
 import Dialog from '@/components/Dialog';
@@ -7,6 +7,7 @@ import { formatBytes, getBookUsageRows, isR2Usage, type R2Usage } from './r2Usag
 
 // Standard storage allowance at release, used only as a visual baseline.
 const FREE_STORAGE_REFERENCE_BYTES = 10_000_000_000;
+const USAGE_CACHE_TTL_MS = 30_000;
 
 const labels = {
   zh: {
@@ -14,8 +15,11 @@ const labels = {
     used: '本桶当前占用',
     allowance: '免费容量上限',
     perBook: '每本书的占用',
+    removed: '已移除书籍仍占用',
+    other: '未归属当前书架及其他文件',
     perBookNote: '含书籍文件、封面和阅读数据，按占用从大到小排列。',
     noBooks: '当前书架没有可显示的用量记录。',
+    noScannedBooks: '已扫描部分没有当前书架书籍的用量记录。',
     atLeast: '至少 ',
     loading: '正在读取用量…',
     needsSetup: '站点管理员还未配置访问密钥。',
@@ -31,8 +35,11 @@ const labels = {
     used: 'Current bucket usage',
     allowance: 'Free storage limit',
     perBook: 'Storage by book',
+    removed: 'Removed books',
+    other: 'Other files and unlisted books',
     perBookNote: 'Includes the book file, cover, and reading data. Largest first.',
     noBooks: 'No cloud storage usage records for books on this shelf.',
+    noScannedBooks: 'The scanned portion has no usage records for books on this shelf.',
     atLeast: 'At least ',
     loading: 'Reading usage…',
     needsSetup: 'The site administrator has not set up a site key.',
@@ -51,9 +58,11 @@ export default function R2UsageButton() {
   const { i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? 'en';
   const copy = /^zh(?:-|$)/i.test(locale) ? labels.zh : labels.en;
+  const cached = useRef<{ value: R2Usage; expires: number } | null>(null);
   const [open, setOpen] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [state, setState] = useState<UsageState>('loading');
+  const [refreshing, setRefreshing] = useState(false);
   const library = useLibraryStore((s) => s.library);
   const usage = typeof state === 'object' ? state : null;
   const sizes = usage?.bookBytes;
@@ -69,43 +78,89 @@ export default function R2UsageButton() {
     [open, library, sizes, locale],
   );
 
+  const removed = useMemo(() => {
+    if (!sizes) return 0n;
+    const hashes = new Set(library.filter((b) => b.deletedAt).map((b) => b.hash));
+    for (const b of books) hashes.delete(b.hash);
+    return Array.from(hashes).reduce((n, h) => n + BigInt(sizes[h] ?? '0'), 0n);
+  }, [library, books, sizes]);
+  const totalBytes = BigInt(usage?.usedBytes ?? '0');
+  const categorizedBytes = removed + books.reduce((n, b) => n + b.bytes, 0n);
+  const other = totalBytes > categorizedBytes ? totalBytes - categorizedBytes : 0n;
+  const lowerBound = usage?.complete ? '' : copy.atLeast;
+
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
     let active = true;
-    const timer = setTimeout(() => controller.abort(), 12000);
-    setState('loading');
-    void (async () => {
-      try {
-        const response = await fetch('/api/openread/r2-usage', {
-          cache: 'no-store',
-          credentials: 'same-origin',
-          redirect: 'manual',
-          signal: controller.signal,
-        });
-        const result: unknown = response.ok ? await response.json() : null;
-        if (active) {
-          setState(
-            response.type === 'opaqueredirect' || [401, 403].includes(response.status)
-              ? 'auth'
-              : response.status === 503 &&
-                  (await response.json().catch(() => null))?.error === 'credentials_required'
-                ? 'needsSetup'
-                : isR2Usage(result)
-                  ? result
-                  : 'unavailable',
-          );
+    let requestTimer: ReturnType<typeof setTimeout> | undefined;
+    let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const refreshExpired = () => {
+      const entry = cached.current;
+      if (document.visibilityState === 'hidden' || !entry || entry.expires > Date.now()) return;
+      cached.current = null;
+      setRefresh((n) => n + 1);
+    };
+    const scheduleExpiry = (expires: number) => {
+      expiryTimer = setTimeout(refreshExpired, Math.max(0, expires - Date.now()));
+    };
+    document.addEventListener('visibilitychange', refreshExpired);
+
+    const entry = cached.current;
+    if (entry && entry.expires > Date.now()) {
+      setState(entry.value);
+      setRefreshing(false);
+      scheduleExpiry(entry.expires);
+    } else {
+      cached.current = null;
+      setRefreshing(true);
+      setState((previous) => (typeof previous === 'object' ? previous : 'loading'));
+      requestTimer = setTimeout(() => controller.abort(), 12000);
+      void (async () => {
+        try {
+          const response = await fetch('/api/openread/r2-usage', {
+            cache: 'no-store',
+            credentials: 'same-origin',
+            redirect: 'manual',
+            signal: controller.signal,
+          });
+          const result: unknown =
+            response.ok || response.status === 503 ? await response.json().catch(() => null) : null;
+          if (!active) return;
+
+          if (response.ok && isR2Usage(result)) {
+            const expires = Date.now() + USAGE_CACHE_TTL_MS;
+            cached.current = { value: result, expires };
+            setState(result);
+            scheduleExpiry(expires);
+          } else if (response.type === 'opaqueredirect' || [401, 403].includes(response.status)) {
+            setState('auth');
+          } else if (
+            response.status === 503 &&
+            result &&
+            typeof result === 'object' &&
+            'error' in result &&
+            result.error === 'credentials_required'
+          ) {
+            setState('needsSetup');
+          } else {
+            setState('unavailable');
+          }
+        } catch {
+          if (active) setState('unavailable');
+        } finally {
+          clearTimeout(requestTimer);
+          if (active) setRefreshing(false);
         }
-      } catch {
-        if (active) setState('unavailable');
-      } finally {
-        clearTimeout(timer);
-      }
-    })();
+      })();
+    }
     return () => {
       active = false;
-      clearTimeout(timer);
+      clearTimeout(requestTimer);
+      clearTimeout(expiryTimer);
       controller.abort();
+      document.removeEventListener('visibilitychange', refreshExpired);
     };
   }, [open, refresh]);
 
@@ -170,8 +225,11 @@ export default function R2UsageButton() {
                 <button
                   type='button'
                   className='btn btn-outline btn-sm'
-                  disabled={state === 'loading' || state === 'needsSetup'}
-                  onClick={() => setRefresh((n) => n + 1)}
+                  disabled={refreshing || state === 'loading' || state === 'needsSetup'}
+                  onClick={() => {
+                    cached.current = null;
+                    setRefresh((n) => n + 1);
+                  }}
                 >
                   {copy.refresh}
                 </button>
@@ -179,6 +237,18 @@ export default function R2UsageButton() {
               {sizes && (
                 <>
                   <p className='text-base-content/70 text-xs'>{copy.perBookNote}</p>
+                  {removed > 0n && (
+                    <p>
+                      {copy.removed} {lowerBound}
+                      {formatBytes(String(removed), locale)}
+                    </p>
+                  )}
+                  {other > 0n && (
+                    <p>
+                      {copy.other} {lowerBound}
+                      {formatBytes(String(other), locale)}
+                    </p>
+                  )}
                   {books.length ? (
                     <ul className='max-h-[36vh] divide-y divide-base-200 overflow-y-auto sm:max-h-56'>
                       {books.map(({ hash, title, size }) => (
@@ -188,14 +258,16 @@ export default function R2UsageButton() {
                         >
                           <span className='min-w-0 break-words'>{title}</span>
                           <span className='shrink-0 tabular-nums'>
-                            {!usage?.complete ? copy.atLeast : ''}
+                            {lowerBound}
                             {formatBytes(size, locale)}
                           </span>
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <p className='text-base-content/70 text-sm'>{copy.noBooks}</p>
+                    <p className='text-base-content/70 text-sm'>
+                      {usage?.complete ? copy.noBooks : copy.noScannedBooks}
+                    </p>
                   )}
                 </>
               )}

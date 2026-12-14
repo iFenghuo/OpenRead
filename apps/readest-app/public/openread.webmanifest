@@ -7,17 +7,17 @@
   "description": "OpenRead is a self-hosted ebook reader for Cloudflare Workers with optional R2 sync.",
   "icons": [
     {
-      "src": "/icon.png",
+      "src": "/openread-192.png",
       "type": "image/png",
       "sizes": "192x192"
     },
     {
-      "src": "/icon.png",
+      "src": "/openread-256.png",
       "type": "image/png",
       "sizes": "256x256"
     },
     {
-      "src": "/icon.png",
+      "src": "/openread-512.png",
       "type": "image/png",
       "sizes": "512x512"
     }

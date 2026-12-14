@@ -85,7 +85,9 @@ describe('native TTS pack file IO', () => {
 
     expect(fsState.writeFileSizes.length).toBe(4);
     expect(Math.max(...fsState.writeFileSizes)).toBeLessThanOrEqual(PACK_IO_CHUNK_BYTES);
-    expect(fsState.files.get('tts-cache/book/packs/1-abc.mp3')).toEqual(data);
+    const saved = fsState.files.get('tts-cache/book/packs/1-abc.mp3')!;
+    expect(saved.byteLength).toBe(data.byteLength);
+    expect(saved.every((byte, i) => byte === data[i])).toBe(true);
   });
 
   // FileHandle.write() sends its bytes inside a JSON object, which turns them

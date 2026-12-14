@@ -1,38 +1,15 @@
 'use client';
 
-import {
-  createContext,
-  useState,
-  useContext,
-  useCallback,
-  useMemo,
-  ReactNode,
-  useEffect,
-  useRef,
-} from 'react';
-import { isAuthRetryableFetchError, User } from '@supabase/supabase-js';
+import { useState, useCallback, useMemo, type ReactNode, useEffect, useRef } from 'react';
+import { isAuthRetryableFetchError, type User } from '@supabase/supabase-js';
 import { supabase } from '@/utils/supabase';
 import { claimGiftCards } from '@/libs/payment/gift/client';
 import { fetchSyncDevices, hasDeviceLimit } from '@/libs/syncDevices';
 import posthog from 'posthog-js';
 
-interface AuthContextType {
-  token: string | null;
-  user: User | null;
-  login: (token: string, user: User) => void;
-  logout: () => void;
-  refresh: () => Promise<boolean>;
-}
+import { AuthContext, localOnlyAuth } from './AuthContextBase';
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-const localOnlyAuth: AuthContextType = {
-  token: null,
-  user: null,
-  login: () => {},
-  logout: () => {},
-  refresh: async () => false,
-};
+export { useAuth } from './AuthContextBase';
 
 export const AuthProvider = ({ children }: { children: ReactNode }) =>
   process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' ? (
@@ -203,10 +180,4 @@ const ReadestAuthProvider = ({ children }: { children: ReactNode }) => {
     [token, user, login, logout, refresh],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-};
-
-export const useAuth = (): AuthContextType => {
-  const context = useContext(AuthContext);
-  if (!context) throw new Error('useAuth must be used within AuthProvider');
-  return context;
 };

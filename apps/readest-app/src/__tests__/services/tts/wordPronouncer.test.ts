@@ -178,11 +178,28 @@ describe('pronounceWord — platform speech path', () => {
     expect(onStatus).toHaveBeenLastCalledWith('ended');
   });
 
+  it.each(['offline', 'Edge fails'])('uses Web Speech on a phone browser when %s', async (mode) => {
+    if (mode === 'offline') {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    } else {
+      h.createAudioData.mockRejectedValue(new Error('wss blocked'));
+    }
+    const appService = { isMobile: true, isMobileApp: false };
+    const onStatus = vi.fn();
+
+    await pronounceWord('hello', 'en', { appService }, onStatus);
+
+    expect(h.nativeClient.init).not.toHaveBeenCalled();
+    expect(h.webSpeak).toHaveBeenCalledTimes(1);
+    expect(onStatus).toHaveBeenLastCalledWith('ended');
+  });
+
   it('uses the native client on the mobile app when Edge fails', async () => {
+    tauriPlatform = true;
     h.createAudioData.mockRejectedValue(new Error('wss blocked'));
     const onStatus = vi.fn();
 
-    await pronounceWord('hello', 'en', { appService: { isMobile: true } as never }, onStatus);
+    await pronounceWord('hello', 'en', { appService: { isMobileApp: true } }, onStatus);
     await flush();
 
     expect(h.nativeSpeak).toHaveBeenCalledTimes(1);
@@ -203,7 +220,7 @@ describe('pronounceWord — platform speech path', () => {
     tauriPlatform = true;
     h.createAudioData.mockRejectedValue(new Error('offline'));
 
-    await pronounceWord('hello', 'en', { appService: { isMobile: true } as never }, vi.fn());
+    await pronounceWord('hello', 'en', { appService: { isMobileApp: true } }, vi.fn());
     await flush();
 
     // Only the native wss attempt: the /api/tts/edge proxy must not be

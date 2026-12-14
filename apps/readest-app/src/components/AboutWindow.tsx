@@ -46,7 +46,7 @@ export const AboutWindow = () => {
   const checkIdRef = useRef(0);
 
   useEffect(() => {
-    setBrowserInfo(parseWebViewInfo(appService));
+    if (!openRead) setBrowserInfo(parseWebViewInfo(appService));
 
     // The User-Agent is reduced to a stub on Windows WebView2, so ask the
     // Rust side for the runtime's real version and upgrade the label when it
@@ -54,7 +54,7 @@ export const AboutWindow = () => {
     // fires on page mount rather than when the dialog opens; the UA-derived
     // label is on screen meanwhile, so nothing blocks on it.
     let cancelled = false;
-    if (isTauriAppPlatform()) {
+    if (!openRead && isTauriAppPlatform()) {
       invoke<{ engine: string; version: string } | null>('get_webview_version')
         .then((info) => {
           if (info && !cancelled) setBrowserInfo(`${info.engine} ${info.version}`);
@@ -82,7 +82,7 @@ export const AboutWindow = () => {
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [openRead]);
 
   const handleCheckUpdate = async () => {
     const checkId = ++checkIdRef.current;
@@ -137,7 +137,9 @@ export const AboutWindow = () => {
     setUpdateStatus(null);
   };
 
-  const versionInfo = `${_('Version {{version}}', { version: getAppVersion() })} (${browserInfo})`;
+  const versionInfo = openRead
+    ? null
+    : `${_('Version {{version}}', { version: getAppVersion() })} (${browserInfo})`;
 
   // Mobile users can't select the version string to paste it into a bug
   // report (#5285), so tapping the label copies it. The label itself stays
@@ -180,14 +182,16 @@ export const AboutWindow = () => {
                     : ', adapted for Cloudflare Workers.'}
                 </p>
               )}
-              <button
-                type='button'
-                title={_('Copy')}
-                className='text-neutral-content text-center text-sm'
-                onClick={handleCopyVersion}
-              >
-                {versionInfo}
-              </button>
+              {versionInfo && (
+                <button
+                  type='button'
+                  title={_('Copy')}
+                  className='text-neutral-content text-center text-sm'
+                  onClick={handleCopyVersion}
+                >
+                  {versionInfo}
+                </button>
+              )}
             </div>
             <div className='my-1 h-5' hidden={openRead}>
               {!openRead && !updateStatus && (

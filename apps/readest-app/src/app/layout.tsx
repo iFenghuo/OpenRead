@@ -41,7 +41,7 @@ export const metadata: Metadata = {
   ],
   icons: {
     icon: [{ url: '/icon.png' }, { url: '/favicon.ico' }],
-    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180' }],
+    apple: [{ url: openRead ? '/openread-180.png' : '/apple-touch-icon.png', sizes: '180x180' }],
   },
   appleWebApp: {
     capable: true,

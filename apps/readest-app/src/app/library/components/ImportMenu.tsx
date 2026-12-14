@@ -1,5 +1,11 @@
 import clsx from 'clsx';
-import { MdContentPaste, MdLanguage, MdMenuBook, MdRssFeed } from 'react-icons/md';
+import {
+  MdContentPaste,
+  MdLanguage,
+  MdMenuBook,
+  MdOutlineCloudUpload,
+  MdRssFeed,
+} from 'react-icons/md';
 import { LuLibrary } from 'react-icons/lu';
 import { IoFileTray } from 'react-icons/io5';
 import { useEnv } from '@/context/EnvContext';
@@ -12,6 +18,7 @@ export interface ImportMenuProps {
   setIsDropdownOpen?: (open: boolean) => void;
   onImportBooksFromFiles: () => void;
   onImportPastedText?: () => void;
+  onOpenPendingUploads?: () => void;
   onImportBooksFromDirectory?: () => void;
   onImportFromWebBrowser?: () => void;
   onImportBookFromNovelUrl?: () => void;
@@ -24,6 +31,7 @@ const ImportMenu: React.FC<ImportMenuProps> = ({
   setIsDropdownOpen,
   onImportBooksFromFiles,
   onImportPastedText,
+  onOpenPendingUploads,
   onImportBooksFromDirectory,
   onImportFromWebBrowser,
   onImportBookFromNovelUrl,
@@ -94,6 +102,16 @@ const ImportMenu: React.FC<ImportMenuProps> = ({
           label={_('From Pasted Text')}
           Icon={<MdContentPaste className='h-5 w-5' />}
           onClick={handleImportPastedText}
+        />
+      )}
+      {openRead && onOpenPendingUploads && (
+        <MenuItem
+          label={_('Pending uploads')}
+          Icon={<MdOutlineCloudUpload className='h-5 w-5' />}
+          onClick={() => {
+            setIsDropdownOpen?.(false);
+            onOpenPendingUploads();
+          }}
         />
       )}
       {(!openRead || onImportFromWebBrowser || onImportBookFromNovelUrl) && (

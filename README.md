@@ -6,11 +6,13 @@ OpenRead 基于 [Readest](https://github.com/readest/readest)，部署在自己�
 
 ## 可以做什么
 
-- 在浏览器阅读 EPUB、PDF，也可以添加到主屏幕，当作 PWA 使用。
+- 在浏览器阅读 EPUB、PDF 或导入 TXT，也可以添加到主屏幕，当作 PWA 使用。TXT 会转换成可阅读的 EPUB。
 - 上传后，书架、阅读进度和笔记会在同一站点的设备间后台同步。已缓存的书可以离线阅读。
 - 点书架右上角的「用量」查看当前占用。点「刷新」后，书籍按占用从大到小显示。免费容量上限仅作提醒，实际额度以 Cloudflare 为准。
 
 ## 构建
+
+本项目随 Git 仓库更新，不使用独立发行版版本号。可通过「关于 → 获取此部署的源码」查看当前部署对应的提交。
 
 新部署默认 Worker 名为 `openread`，私有 R2 桶名为 `openread-library`。升级已有站点时，沿用原 Worker 名及已绑定的桶，避免连到空书库。
 
@@ -34,11 +36,18 @@ OpenRead 基于 [Readest](https://github.com/readest/readest)，部署在自己�
 
 ### 三、本地构建
 
+使用 Node.js 24 和仓库锁定的 pnpm 版本。只构建 Web/PWA 不需要 Rust、Android SDK 或 Xcode。
+
 ```sh
 node scripts/prepare-openread-sources.mjs
-pnpm install --frozen-lockfile
-pnpm --filter readest-app build:openread
+pnpm --filter @readest/readest-app... install --frozen-lockfile
+pnpm --filter @readest/readest-app build:openread
 ```
+
+产物在 `apps/readest-app/out`。要检查完整上游工作区的开发脚本，可改用
+`pnpm install --frozen-lockfile` 安装全部工作区。本地验收可运行
+`node --test cloudflare/*.test.mjs`、`pnpm --filter @readest/readest-app lint`，
+以及构建后的 `node scripts/test-openread.mjs`（需要 Playwright Chromium，只使用模拟桶）。
 
 ## 首次访问
 
@@ -47,11 +56,17 @@ pnpm --filter readest-app build:openread
 
 ## 数据与备份
 
-同一个站点共用一个书架，持有密钥的人都能访问。上传中断后，同一浏览器恢复联网可继续补传。清除站点数据会删除本地缓存和待传队列；从书架移除一本书，不会立即释放桶里的空间。重要书籍请保留原文件备份。
+- **离线阅读：** 在要使用的浏览器或已安装的 PWA 里，先联网打开需要离线读的书，等它加载完再离线。别的浏览器或设备上的缓存不会跟过去，未缓存的书仍要联网。清除站点数据会移除本地缓存、未补传任务和设备偏好。
+- **上传中断：** 同一浏览器恢复联网可继续补传。在书架的「导入 → 待上传」可查看状态、手动重试和保存待传副本。TXT 等已转换的格式保存的是待传版本，不一定是最初选中的文件。取消只移除这个浏览器的待传副本，不删除云端文件。
+- **删除和用量：** 从书架移除后，云端文件仍可能占空间。用量页会区分书架书籍、已移除书籍及其他文件；大桶扫描未完成时会注明。免费容量上限只是提醒，不是本桶的硬上限或账户剩余额度。
+- **升级和备份：** 升级应保留原 Worker 的私有桶绑定。若书架突然变空，先核对绑定，不要直接重复导入。重要书籍请自行保留正文和书架、阅读配置的备份；回滚 Worker 不会回滚桶内数据。已连接 Git 分支的 Worker 可能随分支推送自动部署。
+- **常见错误：** 提示访问过期时，重新打开管理员提供的完整访问链接；提示元数据太大时，待传副本会保留，可先保存副本。更多规则见[书库维护与存储设计](docs/openread-r2-safety.md)；本地前后对比见[性能记录](docs/openread-web-metrics.md)。
+
+同一个站点共用一个书架，持有密钥的人都能访问。
 
 ## 开源协议与源码
 
-OpenRead 基于 [Readest](https://github.com/readest/readest) 修改，适配 Cloudflare Workers，修改日期：2026-12-13。
+OpenRead 基于 [Readest](https://github.com/readest/readest) 修改，适配 Cloudflare Workers，修改日期：2026-12-14。
 
 本项目保留上游版权声明和第三方许可，按 GNU Affero General Public License 第 3 版或更新版本（AGPL-3.0-or-later）发布。完整条款见 [LICENSE](LICENSE)。
 

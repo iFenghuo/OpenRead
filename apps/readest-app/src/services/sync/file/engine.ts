@@ -1,7 +1,7 @@
 import { Book, BookConfig, BookNote } from '@/types/book';
 import type { ProgressHandler } from '@/utils/transfer';
 import { isAudiobook } from '@/utils/audiobook';
-import { FileHead, FileSyncError, FileSyncProvider } from './provider';
+import { FileEntry, FileHead, FileSyncError, FileSyncProvider } from './provider';
 import { LocalStore } from './localStore';
 import {
   ancestorsOf,
@@ -376,6 +376,16 @@ export class FileSyncEngine {
     if (isAudiobook(book)) return { uploaded: false, reason: 'no-source' };
     const dirPath = buildBookDirPath(this.provider.rootPath, book.hash);
     const path = buildBookFilePath(this.provider.rootPath, book);
+    if (this.provider.ensureImmutableBook) {
+      // Do not fall through to other upload paths, even if a probe or the
+      // conditional write fails. They may overwrite a different edition.
+      const local = await this.store.loadBookFile(book);
+      if (!local) return { uploaded: false, reason: 'no-source' };
+      const result = await this.provider.ensureImmutableBook(path, local.bytes);
+      return result === 'created'
+        ? { uploaded: true }
+        : { uploaded: false, reason: 'remote-matches' };
+    }
     const dirs = [...ancestorsOf(`${dirPath}/.placeholder`), dirPath];
 
     // A thrown non-NETWORK failure (e.g. AUTH_FAILED) propagates so the
@@ -566,11 +576,21 @@ export class FileSyncEngine {
   }
 
   /** PUT the shared library.json index, creating its parent dirs. */
-  async pushLibraryIndex(index: RemoteLibraryIndex): Promise<void> {
+  async pushLibraryIndex(
+    index: RemoteLibraryIndex,
+    imports?: {
+      allowedDeletions: Map<string, number>;
+      committed?: RemoteLibraryIndex;
+    },
+  ): Promise<void> {
     const path = buildLibraryPath(this.provider.rootPath);
     await this.ensureDirs(ancestorsOf(path));
     await this.publishVersionedText(path, (text) => {
-      if (text === null) return JSON.stringify(index);
+      if (text === null) {
+        const clean = { ...index, books: index.books.map(stripDeviceLocalFields) };
+        if (imports) imports.committed = clean;
+        return JSON.stringify(clean);
+      }
       const remote = parseRemoteLibraryIndex(text);
       if (!remote || !Array.isArray(remote.books)) {
         throw new FileSyncError('Remote library index is invalid; left unchanged', 'CONFLICT');
@@ -578,6 +598,13 @@ export class FileSyncEngine {
       const books = new Map(remote.books.map((book) => [book.hash, book]));
       for (const local of index.books) {
         const peer = books.get(local.hash);
+        // Never let an older upload override a deletion observed during a CAS retry.
+        if (
+          imports &&
+          peer?.deletedAt &&
+          peer.deletedAt !== imports.allowedDeletions.get(local.hash)
+        )
+          continue;
         if (peer && !!local.deletedAt !== !!peer.deletedAt) {
           const deleted = local.deletedAt ? local : peer;
           const live = local.deletedAt ? peer : local;
@@ -598,13 +625,15 @@ export class FileSyncEngine {
       const emptyDirs = [
         ...new Set([...(remote.emptyDirs ?? []), ...(index.emptyDirs ?? [])]),
       ].filter((hash) => !uploaded.has(hash) && !books.get(hash)?.deletedAt);
-      return JSON.stringify({
+      const merged = {
         ...index,
         updatedAt: Math.max(index.updatedAt, remote.updatedAt),
         books: Array.from(books.values(), stripDeviceLocalFields),
         uploadedHashes,
         emptyDirs,
-      });
+      };
+      if (imports) imports.committed = merged;
+      return JSON.stringify(merged);
     });
   }
 
@@ -926,7 +955,7 @@ export class FileSyncEngine {
       const remoteDeletions = remoteIndex.books.filter((rb) => {
         if (!rb.deletedAt) return false;
         const local = allBooksMap.get(rb.hash);
-        return !!local && !local.deletedAt && (rb.deletedAt ?? 0) > (local.updatedAt ?? 0);
+        return !!local && !local.deletedAt && (rb.deletedAt ?? 0) >= (local.updatedAt ?? 0);
       });
       await runPool(remoteDeletions, concurrency, async (rb) => {
         const local = allBooksMap.get(rb.hash)!;
@@ -1050,6 +1079,75 @@ export class FileSyncEngine {
     // record may only be pruned against a listing that actually happened.
     let booksDirListed = false;
 
+    // Discovery is NOT gated on `syncBooks`. The toggle controls whether this
+    // device uploads local book files. A remote-only book is materialised as a
+    // cloud-shelf row with its cover and reading config, while the immutable
+    // book file stays on the provider until the user opens or downloads it
+    // explicitly (#5009). This keeps secondary devices lightweight regardless
+    // of which FileSyncProvider transport is active.
+    let addStarted = 0;
+    const materializeVerifiedBooks = async (verifiedBooks: Book[], total: number) => {
+      await runPool(
+        verifiedBooks,
+        concurrency,
+        async (rb) => {
+          options.onProgress?.({
+            book: rb,
+            index: addStarted,
+            total,
+            action: 'downloading',
+          });
+          addStarted += 1;
+          try {
+            try {
+              const coverBytes = await this.pullBookCover(rb.hash);
+              if (coverBytes) {
+                await this.store.saveBookCover(rb, coverBytes);
+                rb.coverDownloadedAt = Date.now();
+              }
+            } catch (e) {
+              console.warn('file sync: cover download failed', rb.hash, e);
+            }
+
+            // Pull the remote config so progress, bookmarks and annotations
+            // are ready before the placeholder appears. Best-effort: a missing
+            // config or cover must not hide an otherwise downloadable book.
+            try {
+              const emptyLocal: BookConfig = { updatedAt: 0, booknotes: [] };
+              const pullResult = await this.pullBookConfig(rb, emptyLocal);
+              if (pullResult.applied && pullResult.mergedConfig) {
+                await this.store.saveBookConfig(rb, pullResult.mergedConfig);
+                if (pullResult.changed) result.configsDownloaded += 1;
+              }
+            } catch (e) {
+              console.warn('file sync: config download failed', rb.hash, e);
+            }
+
+            rb.uploadedAt = rb.uploadedAt ?? Date.now();
+            rb.downloadedAt = null;
+            await this.store.addBookToLibrary(rb);
+            result.booksAdded += 1;
+            syncedHashes.add(rb.hash);
+            // Discovery confirmed the immutable file exists remotely. Record
+            // it so future incremental passes do not HEAD-probe or re-discover it.
+            uploadedHashes.add(rb.hash);
+          } catch (e) {
+            noteAbort(e);
+            if (options.indexedBooksOnly) remoteIndexCache.delete(this.provider);
+            result.failures += 1;
+            result.failedBooks.push({
+              hash: rb.hash,
+              title: rb.title || rb.hash,
+              phase: 'download',
+              reason: formatFailureReason(e),
+            });
+            console.warn('file sync: cloud-shelf add failed', rb.hash, e);
+          }
+        },
+        aborted,
+      );
+    };
+
     // Discovery is skipped when the remote index provably didn't change: a
     // peer adding a book (or a legacy client uploading one) has no way to
     // become visible without library.json changing... except a no-index
@@ -1104,131 +1202,107 @@ export class FileSyncEngine {
 
       // 3) For every candidate, look inside its hash directory to find the
       //    actual book file (the only entry that isn't config.json/cover.png).
-      for (const hash of candidateHashes) {
-        if (aborted()) break;
+      const inspectBookDirectory = async (hash: string): Promise<FileEntry | null | undefined> => {
         // Already inspected and file-less: don't re-list it — unless the
         // index says the file has since arrived (uploadedHashes), or a Full
         // Sync re-verifies everything.
-        if (!fullSync && emptyDirs.has(hash) && !uploadedHashes.has(hash)) continue;
+        if (!fullSync && emptyDirs.has(hash) && !uploadedHashes.has(hash)) return undefined;
         try {
           const hashDirPath = `${buildBasePath(this.provider.rootPath)}/${SYNC_BOOKS_DIR}/${hash}`;
           const hashDirEntries = await this.provider.list(hashDirPath);
-          const fileEntry = hashDirEntries.find(
-            (e) =>
-              !e.isDirectory && e.name !== SYNC_BOOK_CONFIG_FILE && e.name !== SYNC_BOOK_COVER_FILE,
+          return (
+            hashDirEntries.find(
+              (e) =>
+                !e.isDirectory &&
+                e.name !== SYNC_BOOK_CONFIG_FILE &&
+                e.name !== SYNC_BOOK_COVER_FILE,
+            ) ?? null
           );
-          if (!fileEntry) {
-            emptyDirs.add(hash);
-            continue;
-          }
-          emptyDirs.delete(hash);
-          confirmedNonEmptyDirs.add(hash);
-
-          const extMatch = fileEntry.name.match(/\.([^.]+)$/);
-          const ext = extMatch && extMatch[1] ? extMatch[1].toUpperCase() : 'EPUB';
-          const format = ext as Book['format'];
-          const title = fileEntry.name.replace(/\.[^.]+$/, '');
-
-          // If the index already gave us a book object, refresh the fields
-          // that might be wrong/stale from a previous buggy push.
-          const existing = allBooksMap.get(hash);
-          const book: Book = existing
-            ? {
-                ...existing,
-                format,
-                title:
-                  !existing.title || existing.title.toLowerCase().endsWith(`.${ext.toLowerCase()}`)
-                    ? title
-                    : existing.title,
-                sourceTitle: title,
-                updatedAt: existing.updatedAt || Date.now(),
-                createdAt: existing.createdAt || Date.now(),
-              }
-            : {
-                hash,
-                format,
-                title,
-                sourceTitle: title,
-                author: 'Unknown',
-                createdAt: Date.now(),
-                updatedAt: Date.now(),
-              };
-
-          remoteBooksToAdd.push(book);
-          allBooksMap.set(hash, book);
         } catch (e) {
           noteAbort(e);
+          // A subsequent OpenRead pass must retry unverified rows even
+          // when the shelf's ETag has not changed after this failure.
+          if (options.indexedBooksOnly) remoteIndexCache.delete(this.provider);
           console.warn('file sync: failed to inspect hash dir', hash, e);
+          return undefined;
+        }
+      };
+      const admitVerifiedBook = (hash: string, fileEntry?: FileEntry | null) => {
+        if (fileEntry === undefined) return;
+        if (fileEntry === null) {
+          emptyDirs.add(hash);
+          return;
+        }
+        emptyDirs.delete(hash);
+        confirmedNonEmptyDirs.add(hash);
+
+        const extMatch = fileEntry.name.match(/\.([^.]+)$/);
+        const ext = extMatch && extMatch[1] ? extMatch[1].toUpperCase() : 'EPUB';
+        const format = ext as Book['format'];
+        const title = fileEntry.name.replace(/\.[^.]+$/, '');
+
+        // If the index already gave us a book object, refresh the fields
+        // that might be wrong/stale from a previous buggy push.
+        const existing = allBooksMap.get(hash);
+        const book: Book = existing
+          ? {
+              ...existing,
+              format,
+              title:
+                !existing.title || existing.title.toLowerCase().endsWith(`.${ext.toLowerCase()}`)
+                  ? title
+                  : existing.title,
+              sourceTitle: title,
+              updatedAt: existing.updatedAt || Date.now(),
+              createdAt: existing.createdAt || Date.now(),
+            }
+          : {
+              hash,
+              format,
+              title,
+              sourceTitle: title,
+              author: 'Unknown',
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+            };
+
+        remoteBooksToAdd.push(book);
+        allBooksMap.set(hash, book);
+      };
+
+      if (options.indexedBooksOnly) {
+        // OpenRead keeps the same per-directory file verification. R2 lists
+        // are independent, so overlap them but apply results in index order.
+        const candidates = [...candidateHashes];
+        const batchSize = 12;
+        for (let offset = 0; offset < candidates.length && !aborted(); offset += batchSize) {
+          const batch = candidates.slice(offset, offset + batchSize);
+          const verified: (FileEntry | null | undefined)[] = [];
+          await runPool(
+            batch,
+            Math.min(6, concurrency),
+            async (hash, index) => {
+              verified[index] = await inspectBookDirectory(hash);
+            },
+            aborted,
+          );
+          const addedBefore = remoteBooksToAdd.length;
+          batch.forEach((hash, index) => admitVerifiedBook(hash, verified[index]));
+          // Render each confirmed window before scanning the rest of a large
+          // shelf. The denominator describes candidates, including stale rows
+          // that are deliberately not shown.
+          await materializeVerifiedBooks(remoteBooksToAdd.slice(addedBefore), candidates.length);
+        }
+      } else {
+        for (const hash of candidateHashes) {
+          if (aborted()) break;
+          admitVerifiedBook(hash, await inspectBookDirectory(hash));
         }
       }
     }
 
-    // Discovery is NOT gated on `syncBooks`. The toggle controls whether this
-    // device uploads local book files. A remote-only book is materialised as a
-    // cloud-shelf row with its cover and reading config, while the immutable
-    // book file stays on the provider until the user opens or downloads it
-    // explicitly (#5009). This keeps secondary devices lightweight regardless
-    // of which FileSyncProvider transport is active.
-    if (canPull) {
-      let addStarted = 0;
-      await runPool(
-        remoteBooksToAdd,
-        concurrency,
-        async (rb) => {
-          options.onProgress?.({
-            book: rb,
-            index: addStarted,
-            total: remoteBooksToAdd.length,
-            action: 'downloading',
-          });
-          addStarted += 1;
-          try {
-            try {
-              const coverBytes = await this.pullBookCover(rb.hash);
-              if (coverBytes) {
-                await this.store.saveBookCover(rb, coverBytes);
-                rb.coverDownloadedAt = Date.now();
-              }
-            } catch (e) {
-              console.warn('file sync: cover download failed', rb.hash, e);
-            }
-
-            // Pull the remote config so progress, bookmarks and annotations
-            // are ready before the placeholder appears. Best-effort: a missing
-            // config or cover must not hide an otherwise downloadable book.
-            try {
-              const emptyLocal: BookConfig = { updatedAt: 0, booknotes: [] };
-              const pullResult = await this.pullBookConfig(rb, emptyLocal);
-              if (pullResult.applied && pullResult.mergedConfig) {
-                await this.store.saveBookConfig(rb, pullResult.mergedConfig);
-                if (pullResult.changed) result.configsDownloaded += 1;
-              }
-            } catch (e) {
-              console.warn('file sync: config download failed', rb.hash, e);
-            }
-
-            rb.uploadedAt = rb.uploadedAt ?? Date.now();
-            rb.downloadedAt = null;
-            await this.store.addBookToLibrary(rb);
-            result.booksAdded += 1;
-            syncedHashes.add(rb.hash);
-            // Discovery confirmed the immutable file exists remotely. Record
-            // it so future incremental passes do not HEAD-probe or re-discover it.
-            uploadedHashes.add(rb.hash);
-          } catch (e) {
-            noteAbort(e);
-            result.failures += 1;
-            result.failedBooks.push({
-              hash: rb.hash,
-              title: rb.title || rb.hash,
-              phase: 'download',
-              reason: formatFailureReason(e),
-            });
-            console.warn('file sync: cloud-shelf add failed', rb.hash, e);
-          }
-        },
-        aborted,
-      );
+    if (canPull && !options.indexedBooksOnly) {
+      await materializeVerifiedBooks(remoteBooksToAdd, remoteBooksToAdd.length);
     }
 
     // Books we just added already exist on the remote — don't re-push
@@ -1347,7 +1421,10 @@ export class FileSyncEngine {
     // A terminal auth failure surfaced mid-run: rethrow instead of re-pushing
     // an index built from a partial run, and let the caller show one re-auth
     // error rather than a per-book failure list.
-    if (abort) throw abort;
+    if (abort) {
+      if (options.indexedBooksOnly) remoteIndexCache.delete(this.provider);
+      throw abort;
+    }
 
     // The final index whenever we're allowed to write, even if no binaries
     // moved this turn (keeps library.json authoritative). Union in any remote

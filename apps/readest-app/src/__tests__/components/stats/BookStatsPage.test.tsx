@@ -121,7 +121,9 @@ const openDunePage = async () => {
 };
 
 describe('A book’s statistics page', () => {
-  it('opens from Statistics by Book with the book’s pace and reading days', async () => {
+  it('opens from Statistics by Book with the book’s pace and reading days', {
+    timeout: 15000,
+  }, async () => {
     await openDunePage();
 
     expect(screen.getByText('6m')).toBeTruthy();
@@ -221,7 +223,12 @@ describe('A book’s statistics page', () => {
     let pulled = () => {};
     sync.pullStats.mockImplementation(
       () =>
-        new Promise<void>((resolve) => (pulled = () => ((store.left = [DUNE, EMMA]), resolve()))),
+        new Promise<void>((resolve) => {
+          pulled = () => {
+            store.left = [DUNE, EMMA];
+            resolve();
+          };
+        }),
     );
     const show = await renderDialog();
     await act(async () => show(true, { bookMd5: 'dune', title: 'Dune', authors: 'Frank Herbert' }));

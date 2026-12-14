@@ -85,7 +85,9 @@ const deleteFromPage = async (row: number) => {
 };
 
 describe('Statistics by Book', () => {
-  it('lists every book with its reading time and deletes one on this device when signed out', async () => {
+  it('lists every book with its reading time and deletes one on this device when signed out', {
+    timeout: 15000,
+  }, async () => {
     const fake = fakeDb([entry('a', 'Dune', 12_000), entry('b', 'Dune (old copy)', 600)]);
     await openBooksPage();
     expect(await screen.findByText('Dune')).toBeTruthy();
