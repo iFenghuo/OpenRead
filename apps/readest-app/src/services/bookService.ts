@@ -56,6 +56,20 @@ import {
   type BookFileContentSource,
 } from './bookContent';
 
+export const OPENREAD_BOOK_LIMIT_MB = 100;
+
+export class OpenReadBookTooLargeError extends Error {
+  constructor(readonly bytes: number) {
+    super('Book exceeds the OpenRead upload limit');
+  }
+}
+
+function checkOpenReadBookSize(file: File) {
+  if (file.size > OPENREAD_BOOK_LIMIT_MB * 1_000_000) {
+    throw new OpenReadBookTooLargeError(file.size);
+  }
+}
+
 /**
  * Formats whose metaHash is salted with the import filename, because their
  * metadata often doesn't tell files apart: PDF boilerplate like "PowerPoint
@@ -638,6 +652,7 @@ export async function importBook(
         if (typeof maybeClosable.close === 'function') {
           openedSource = maybeClosable;
         }
+        if (publishBook) checkOpenReadBookSize(fileobj);
         if (/\.txt$/i.test(filename)) {
           const txt2epub = new TxtToEpubConverter();
           try {
@@ -700,6 +715,8 @@ export async function importBook(
         if (!fileobj || fileobj.size === 0) {
           throw new Error('Invalid or empty book file');
         }
+        // Conversion can produce a larger EPUB than the selected source.
+        if (publishBook) checkOpenReadBookSize(fileobj);
         // Q1 fast path: when running under Tauri with a real file
         // path, let Rust contribute the mechanical parts of the
         // import work — partialMD5 over the file, the downscaled
@@ -760,6 +777,7 @@ export async function importBook(
         loadedBook.metadata.title = getBaseFilename(filename);
       }
     } catch (error) {
+      if (error instanceof OpenReadBookTooLargeError) throw error;
       throw new Error(`Failed to open the book file: ${(error as Error).message || error}`);
     }
 

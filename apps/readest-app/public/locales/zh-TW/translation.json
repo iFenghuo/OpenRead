@@ -1,4 +1,5 @@
 {
+  "File too large ({{size}} MB). Choose a book up to {{limit}} MB.": "檔案過大（{{size}} MB）。請選擇不超過 {{limit}} MB 的書籍。",
   "Reading data is too large to sync. Export your notes before reducing them.": "閱讀資料過大，無法同步。請先匯出筆記備份，再精簡內容。",
   "Sync metadata too large. Reduce the library or notes and retry. The pending import is retained when local storage is available.": "書架索引或筆記過大，無法同步。請精簡後重試。若瀏覽器允許本機儲存，待上傳任務會保留。",
   "Deleted on another device": "此書已在另一台裝置上刪除",

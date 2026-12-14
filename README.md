@@ -7,6 +7,7 @@ OpenRead 基于 [Readest](https://github.com/readest/readest)，部署在自己�
 ## 可以做什么
 
 - 在浏览器阅读 EPUB、PDF 或导入 TXT，也可以添加到主屏幕，当作 PWA 使用。TXT 会转换成可阅读的 EPUB。
+- **单本上传上限为 100 MB（100,000,000 字节）**，与 [Cloudflare 免费版的单次请求上限](https://developers.cloudflare.com/workers/platform/limits/#request-limits)一致。导入时会检查原文件大小，TXT 转为 EPUB 后会再次检查。批量导入会跳过超限文件，其余书籍继续导入。已有书籍的阅读和下载不受此限制。
 - 上传后，书架、阅读进度和笔记会在同一站点的设备间后台同步。已缓存的书可以离线阅读。
 - 点书架右上角的「用量」查看当前占用。点「刷新」后，书籍按占用从大到小显示。免费容量上限仅作提醒，实际额度以 Cloudflare 为准。
 

@@ -23,7 +23,12 @@ vi.mock('@/libs/document', async () => {
 
 vi.mock('@/utils/tauriPdfBridge', () => ({ tryNativeParsePdf: mockTryNativeParsePdf }));
 
-vi.mock('@/utils/txt', () => ({ TxtToEpubConverter: vi.fn() }));
+const mockConvert = vi.hoisted(() => vi.fn());
+vi.mock('@/utils/txt', () => ({
+  TxtToEpubConverter: class {
+    convert = mockConvert;
+  },
+}));
 vi.mock('@/utils/svg', () => ({ svg2png: vi.fn() }));
 vi.mock('@tauri-apps/plugin-http', () => ({ fetch: vi.fn() }));
 vi.mock('@/libs/storage', () => ({
@@ -139,6 +144,35 @@ describe('importBook BookDoc lifecycle', () => {
 
     expect(result).not.toBeNull();
     expect(mockDestroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips an oversized source before conversion and accepts the next book at 100 MB', async () => {
+    setupMockBookDoc();
+    const publishBook = vi.fn(async (book: Book) => book);
+    const oversized = new File(['text'], 'large.txt');
+    Object.defineProperty(oversized, 'size', { value: 100_000_001 });
+    await expect(service.importBook(oversized, [], { publishBook })).rejects.toMatchObject({
+      bytes: 100_000_001,
+    });
+    expect(mockConvert).not.toHaveBeenCalled();
+    expect(mockOpen).not.toHaveBeenCalled();
+    const allowed = new File(['pdf'], 'allowed.pdf');
+    Object.defineProperty(allowed, 'size', { value: 100_000_000 });
+    await service.importBook(allowed, [], { publishBook });
+    expect(publishBook).toHaveBeenCalledExactlyOnceWith(expect.anything(), allowed, null);
+  });
+
+  it('rejects an oversized converted EPUB before parsing or queueing it', async () => {
+    const publishBook = vi.fn();
+    const epub = new File(['epub'], 'large.epub');
+    Object.defineProperty(epub, 'size', { value: 100_000_001 });
+    mockConvert.mockResolvedValueOnce({ file: epub });
+    const source = new File(['text'], 'small.txt');
+    await expect(service.importBook(source, [], { publishBook })).rejects.toMatchObject({
+      bytes: 100_000_001,
+    });
+    expect(mockOpen).not.toHaveBeenCalled();
+    expect(publishBook).not.toHaveBeenCalled();
   });
 
   it('publishes an OpenRead file even when creating local storage would fail', async () => {

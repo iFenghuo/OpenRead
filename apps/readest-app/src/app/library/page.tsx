@@ -13,6 +13,8 @@ import { Book, BooksGroup, type LibrarySearchConfig } from '@/types/book';
 import { AppService, DeleteAction } from '@/types/system';
 import {
   buildBookLookupIndex,
+  OPENREAD_BOOK_LIMIT_MB,
+  OpenReadBookTooLargeError,
   collectKnownSourcePaths,
   getWatchedFolderExtensions,
   isInHiddenDir,
@@ -1200,7 +1202,15 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         const filename = typeof file === 'string' ? file : file.name;
         if (typeof file === 'string') failedPaths.push(file);
         const baseFilename = getFilename(filename);
-        const errorMessage = error instanceof Error ? _(getImportErrorMessage(error.message)) : '';
+        const errorMessage =
+          error instanceof OpenReadBookTooLargeError
+            ? _('File too large ({{size}} MB). Choose a book up to {{limit}} MB.', {
+                size: Math.ceil(error.bytes / 100_000) / 10,
+                limit: OPENREAD_BOOK_LIMIT_MB,
+              })
+            : error instanceof Error
+              ? _(getImportErrorMessage(error.message))
+              : '';
         failedImports.push({ filename: baseFilename, errorMessage });
         console.error('Failed to import book:', filename, error);
         return null;
