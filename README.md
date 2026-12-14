@@ -28,7 +28,9 @@ OpenRead 基于 [Readest](https://github.com/readest/readest)，部署在自己�
    | 根目录 | `/` |
    | 构建命令 | 留空 |
    | 部署命令 | `npx wrangler deploy` |
-   | 构建变量 | `SKIP_DEPENDENCY_INSTALL=true` |
+   | 构建变量 | 名称：`SKIP_DEPENDENCY_INSTALL`；值：`true` |
+
+   这项只用于构建：跳过 Cloudflare 的自动依赖安装，由 OpenRead 的构建脚本安装。这里不填站点密钥。
 
 ### 二、本地构建
 
@@ -47,7 +49,7 @@ pnpm --filter @readest/readest-app build:openread
 
 ## 首次访问
 
-1. 部署后确认 Worker 已绑定 `BUCKET` 和 `ASSETS`。在 Worker 的 **Settings → Variables and Secrets** 新增 Secret `OPENREAD_SITE_KEY`。可用 `openssl rand -hex 24` 生成密钥。不要把密钥放进仓库或构建变量，也不要公开存储桶。
+1. 部署完成后，确认 Worker 已绑定 `BUCKET` 和 `ASSETS`。站点默认锁定。需要使用时，由部署者在 Worker 的「设置 → 变量和机密」新增 `OPENREAD_SITE_KEY`，类型选 **Secret（机密）**，值填自己生成的长随机密钥。这是站点运行时的设置，不是构建变量。不要把密钥写进仓库，也不要公开存储桶。
 2. 首次在设备上打开 `https://你的站点/#key=你的密钥`。验证成功后，地址栏会移除密钥，浏览器会话有效期为 7 天。不要公开分享带密钥的链接；换密钥后，设备需要重新验证。
 
 ## 数据与备份
