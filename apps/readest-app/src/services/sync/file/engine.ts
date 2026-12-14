@@ -1202,7 +1202,8 @@ export class FileSyncEngine {
 
       // 3) For every candidate, look inside its hash directory to find the
       //    actual book file (the only entry that isn't config.json/cover.png).
-      const inspectBookDirectory = async (hash: string): Promise<FileEntry | null | undefined> => {
+      type DirectoryInspection = FileEntry | 'keep-index' | null | undefined;
+      const inspectBookDirectory = async (hash: string): Promise<DirectoryInspection> => {
         // Already inspected and file-less: don't re-list it — unless the
         // index says the file has since arrived (uploadedHashes), or a Full
         // Sync re-verifies everything.
@@ -1210,14 +1211,23 @@ export class FileSyncEngine {
         try {
           const hashDirPath = `${buildBasePath(this.provider.rootPath)}/${SYNC_BOOKS_DIR}/${hash}`;
           const hashDirEntries = await this.provider.list(hashDirPath);
-          return (
-            hashDirEntries.find(
-              (e) =>
-                !e.isDirectory &&
-                e.name !== SYNC_BOOK_CONFIG_FILE &&
-                e.name !== SYNC_BOOK_COVER_FILE,
-            ) ?? null
-          );
+          const isBody = (entry: FileEntry) =>
+            !entry.isDirectory &&
+            entry.name !== SYNC_BOOK_CONFIG_FILE &&
+            entry.name !== SYNC_BOOK_COVER_FILE;
+          const indexed = options.indexedBooksOnly ? allBooksMap.get(hash) : undefined;
+          if (indexed) {
+            const files = hashDirEntries.filter(isBody);
+            const canonical = buildBookFilePath(this.provider.rootPath, indexed);
+            // Never rewrite the indexed source from an arbitrary listing entry.
+            // If the directory is ambiguous, keep the shelf row visible; the
+            // reader will refuse to guess if its canonical file is missing.
+            if (files.some((entry) => entry.path === canonical) || files.length > 1) {
+              return 'keep-index';
+            }
+            return files[0] ?? null;
+          }
+          return hashDirEntries.find(isBody) ?? null;
         } catch (e) {
           noteAbort(e);
           // A subsequent OpenRead pass must retry unverified rows even
@@ -1227,7 +1237,7 @@ export class FileSyncEngine {
           return undefined;
         }
       };
-      const admitVerifiedBook = (hash: string, fileEntry?: FileEntry | null) => {
+      const admitVerifiedBook = (hash: string, fileEntry: DirectoryInspection) => {
         if (fileEntry === undefined) return;
         if (fileEntry === null) {
           emptyDirs.add(hash);
@@ -1235,6 +1245,11 @@ export class FileSyncEngine {
         }
         emptyDirs.delete(hash);
         confirmedNonEmptyDirs.add(hash);
+        if (fileEntry === 'keep-index') {
+          const indexed = allBooksMap.get(hash);
+          if (indexed) remoteBooksToAdd.push(indexed);
+          return;
+        }
 
         const extMatch = fileEntry.name.match(/\.([^.]+)$/);
         const ext = extMatch && extMatch[1] ? extMatch[1].toUpperCase() : 'EPUB';
@@ -1277,7 +1292,7 @@ export class FileSyncEngine {
         const batchSize = 12;
         for (let offset = 0; offset < candidates.length && !aborted(); offset += batchSize) {
           const batch = candidates.slice(offset, offset + batchSize);
-          const verified: (FileEntry | null | undefined)[] = [];
+          const verified: DirectoryInspection[] = [];
           await runPool(
             batch,
             Math.min(6, concurrency),

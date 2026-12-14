@@ -82,7 +82,7 @@ const nextConfig = {
   webpack: (config, { isServer, webpack }) => {
     // Bound work in flight during cold Workers builds; leave upstream builds unchanged.
     if (openReadWorkers) {
-      config.parallelism = 8;
+      config.parallelism = 2;
       // Replace before Next's TypeScript paths resolver sees the hosted account module.
       config.plugins.push(
         new webpack.NormalModuleReplacementPlugin(

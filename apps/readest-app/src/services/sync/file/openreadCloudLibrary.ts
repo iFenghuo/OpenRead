@@ -292,7 +292,11 @@ export async function openOpenReadBook(
   const standard = buildBookFilePath(provider.rootPath, book);
   let blob = await provider.readBlob(standard);
   if (!blob) {
-    const [alternative] = await alternateBodyPaths(provider, book, standard);
+    const alternatives = await alternateBodyPaths(provider, book, standard);
+    if (alternatives.length > 1) {
+      throw new FileSyncError('Multiple legacy book files match; no file was selected', 'CONFLICT');
+    }
+    const [alternative] = alternatives;
     if (alternative) blob = await provider.readBlob(alternative);
   }
   if (!blob?.size) throw new FileSyncError('Book file was not found in OpenRead R2', 'NOT_FOUND');
