@@ -86,48 +86,146 @@ async function makeCookie(req, secret) {
 }
 
 const unlockScript = `(async function () {
-  const fragment = new URLSearchParams(location.hash.slice(1));
-  if (!fragment.has('key')) return;
-  history.replaceState(null, '', location.pathname + location.search);
-  const status = document.querySelector('#openread-key-status');
-  if (!status) return;
-  const key = fragment.get('key');
-  if (!key || fragment.getAll('key').length !== 1 || !/^[A-Za-z0-9_-]{24,128}$/.test(key)) {
-    status.textContent = '密钥格式不正确。请检查访问链接。';
+  function takeKeys() {
+    const fragment = new URLSearchParams(location.hash.slice(1));
+    if (fragment.has('key')) history.replaceState(null, '', location.pathname + location.search);
+    return fragment.getAll('key');
+  }
+  const form = document.querySelector('#openread-unlock');
+  if (!form) {
+    takeKeys();
     return;
   }
-  status.textContent = '正在验证密钥…';
-  try {
-    const response = await fetch('/api/openread/unlock', {
-      method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-      headers: { 'Content-Type': 'application/octet-stream' }, body: key,
-    });
-    if (response.ok) { location.reload(); return; }
-    status.textContent = response.status === 429 ? '尝试次数过多，请稍后再试。'
-      : response.status === 503 ? '站点尚未配置密钥，或验证暂时不可用。'
-      : '密钥不正确。请检查访问链接。';
-  } catch {
-    status.textContent = '无法验证密钥，请重新打开原访问链接。';
+  const input = form.querySelector('input');
+  const submit = form.querySelector('[type=submit]');
+  const toggle = form.querySelector('[type=button]');
+  const status = form.querySelector('[role=status]');
+  toggle.onclick = () => {
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    toggle.setAttribute('aria-label', show ? '隐藏密钥' : '显示密钥');
+    toggle.setAttribute('aria-pressed', String(show));
+  };
+  input.oninput = () => {
+    status.textContent = '';
+    input.removeAttribute('aria-invalid');
+  };
+  async function unlock(value) {
+    if (submit.disabled) return;
+    const key = value.trim();
+    if (!key) {
+      status.textContent = '请输入访问密钥。';
+      return;
+    }
+    input.readOnly = submit.disabled = true;
+    submit.textContent = '正在解锁…';
+    status.textContent = '';
+    try {
+      if (!/^[A-Za-z0-9_-]{24,128}$/.test(key)) {
+        status.textContent = '密钥格式不正确，请检查后重试。';
+        input.setAttribute('aria-invalid', 'true');
+        return;
+      }
+      const response = await fetch('/api/openread/unlock', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+        headers: { 'Content-Type': 'application/octet-stream' }, body: key,
+      });
+      if (response.ok) {
+        input.value = '';
+        location.reload();
+        return;
+      }
+      if (response.status === 401) {
+        input.setAttribute('aria-invalid', 'true');
+        status.textContent = '密钥不正确，请重新输入。';
+      } else {
+        status.textContent = response.status === 429 ? '请求过于频繁，请稍后重试。'
+          : '验证服务暂时不可用，请稍后重试。';
+      }
+    } catch {
+      status.textContent = '无法连接书库，请检查网络后重试。';
+    } finally {
+      input.readOnly = submit.disabled = false;
+      submit.textContent = '解锁书库';
+    }
   }
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    return unlock(input.value);
+  };
+  function submitLink() {
+    const keys = takeKeys();
+    if (keys.length === 1 && keys[0].trim()) return unlock(keys[0]);
+    if (keys.length > 1) status.textContent = '链接含有多个密钥，请手动输入。';
+  }
+  window.addEventListener('hashchange', submitLink);
+  await submitLink();
 })();`;
 
+const gateStyle = `
+:root{color-scheme:light dark;--bg:#f7f8f5;--ink:#162f2b;--sub:#60716d;--accent:#146856;--paper:white;--edge:#cad6d1;--error:#ad3930}
+@media(prefers-color-scheme:dark){
+  :root{--bg:#111c1b;--ink:#edf6f2;--sub:#a0b7af;--accent:#87d9be;--paper:#1b2927;--edge:#425854;--error:#ffa49a}
+}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif;padding:32px 24px}
+main{text-align:center;width:min(100%,340px)}
+.logo{color:var(--accent);width:66px}
+h1{font:600 36px Georgia,serif;letter-spacing:-1.3px;margin:12px 0}
+p{color:var(--sub);font-size:15px;margin:0 0 30px}
+.field{display:flex;align-items:center;background:var(--paper);border:1px solid var(--edge);border-radius:13px}
+.field:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.field:has([aria-invalid=true]){border-color:var(--error)}
+input,button{background:none;color:inherit;border:0;font:inherit}
+input{min-width:0;flex:1;padding:15px 0 15px 16px;outline:none}
+button{cursor:pointer}
+[type=button]{display:grid;place-items:center;color:var(--sub);width:48px;height:48px}
+[aria-pressed=false] path:last-child{display:none}
+[type=submit]{width:100%;padding:14px;background:var(--accent);color:var(--bg);border-radius:13px;font-weight:600}
+[type=submit]:disabled{opacity:.7}
+[role=status]{text-align:left;color:var(--error);font-size:14px}
+[role=status]:not(:empty){margin-top:9px}
+.field{margin-top:4px}
+[type=submit]{margin-top:16px}
+footer{color:var(--sub);font-size:13px;margin-top:20px}
+`;
+
 export function siteGatePage(configured) {
+  const form = `<p>请输入访问密钥以打开书库</p>
+    <form id="openread-unlock" method="post">
+      <div class="field">
+        <input aria-label="访问密钥" aria-describedby="key-status" type="password"
+          placeholder="访问密钥" autocomplete="current-password" autocapitalize="none" spellcheck="false">
+        <button type="button" aria-label="显示密钥" aria-pressed="false">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+            <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="M3 3L21 21"/>
+          </svg>
+        </button>
+      </div>
+      <div id="key-status" role="status"></div>
+      <button type="submit">解锁书库</button>
+    </form>
+    <footer>解锁后，此浏览器可访问 7 天</footer>`;
   return new Response(
-    '<!doctype html><html lang="zh-CN"><meta charset="utf-8">' +
-      '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-      '<title>OpenRead · 访问验证</title>' +
-      '<body><main><h1>OpenRead</h1><p id="openread-key-status" role="status">' +
-      (configured ? '缺少访问密钥。请使用管理员提供的完整链接。' : '站点尚未配置访问密钥。') +
-      '</p></main><script defer src="' +
-      unlockScriptPath +
-      '"></script></body></html>',
+    `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>解锁书库 · OpenRead</title><style>${gateStyle}</style>
+    <script defer src="${unlockScriptPath}"></script></head>
+    <body><main>
+      <svg class="logo" aria-hidden="true" viewBox="0 0 64 52" fill="currentColor">
+        <path d="M30 45Q20 38 6 39V8Q20 7 30 15ZM34 45Q44 38 58 39V8Q44 7 34 15Z"/>
+        <path d="M2 14V44Q17 42 30 49M62 14V44Q47 42 34 49" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      <h1>OpenRead</h1>
+      ${configured ? form : '<p>站点尚未配置访问密钥。</p>'}
+    </main></body></html>`,
     {
       status: configured ? 401 : 503,
       headers: {
         ...privateHeaders,
         'Content-Type': 'text/html; charset=utf-8',
         'Content-Security-Policy':
-          "default-src 'none'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
       },
     },
   );

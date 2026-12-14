@@ -8,7 +8,7 @@ test('missing, wrong, absent configuration and cross-origin keys fail closed', a
   const asset = { ...fixture, ASSETS: { fetch: () => { throw Error('Must not serve assets'); } } };
   const noKey = await call('/', { headers: { Accept: 'text/html' } }, asset);
   assert.equal(noKey.status, 401);
-  assert.match(await noKey.text(), /缺少访问密钥/);
+  assert.match(await noKey.text(), /请输入访问密钥/);
   assert.equal((await call('/?key=' + secret, {}, asset)).status, 401);
   assert.equal((await call('/_next/static/example.js', {}, asset)).status, 401);
   assert.equal((await call('/api/openread/files/Readest/library.json', {}, asset)).status, 401);
@@ -61,8 +61,14 @@ test('browser entry removes the fragment before submitting and refreshes after s
   const script = await (await call('/api/openread/unlock.js')).text();
   const trace = [];
   const status = { textContent: '' };
+  const input = { value: '' };
+  const submit = {};
+  const form = { querySelector: (selector) => ({
+    input, '[type=submit]': submit, '[type=button]': {}, '[role=status]': status,
+  })[selector] };
   const ctx = {
     URLSearchParams,
+    window: { addEventListener() {} },
     location: {
       hash: '#key=' + secret,
       pathname: '/library/',
@@ -70,7 +76,7 @@ test('browser entry removes the fragment before submitting and refreshes after s
       reload: () => trace.push('reload'),
     },
     history: { replaceState: (...args) => trace.push(args[2]) },
-    document: { querySelector: () => status },
+    document: { querySelector: () => form },
     fetch: async (url, options) => {
       assert.equal(url, '/api/openread/unlock');
       assert.equal(options.body, secret);
@@ -82,6 +88,19 @@ test('browser entry removes the fragment before submitting and refreshes after s
   await vm.runInNewContext(script, ctx);
   assert.deepEqual(trace, ['/library/', 'POST', 'reload']);
   trace.length = 0;
+  ctx.location.hash = '';
+  await vm.runInNewContext(script, ctx);
+  assert.deepEqual(trace, []);
+  const event = { preventDefault() {} };
+  input.value = '   ';
+  await form.onsubmit(event);
+  assert.deepEqual(trace, []);
+  input.value = ' ' + secret + ' ';
+  await Promise.all([form.onsubmit(event), form.onsubmit(event)]);
+  assert.deepEqual(trace, ['POST', 'reload']);
+  assert.equal(input.value, '');
+  trace.length = 0;
+  ctx.location.hash = '#key=' + secret;
   ctx.document.querySelector = () => null;
   await vm.runInNewContext(script, ctx);
   assert.deepEqual(trace, ['/library/']);
