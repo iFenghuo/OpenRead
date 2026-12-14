@@ -23,15 +23,9 @@ patchedDependencies:
   '@ai-sdk/provider-utils@4.0.57': patches/@ai-sdk__provider-utils@4.0.57.patch
   mdast-util-gfm-autolink-literal@2.0.1: patches/mdast-util-gfm-autolink-literal@2.0.1.patch
   deepmerge@4.3.1: patches/deepmerge@4.3.1.patch
-  '@vercel/og@1.0.3': patches/@vercel__og@1.0.3.patch
   '@assistant-ui/react@0.11.58': patches/@assistant-ui__react@0.11.58.patch
   '@vitest/browser-playwright@4.1.12': patches/@vitest__browser-playwright@4.1.12.patch
   overtype@2.9.0: patches/overtype@2.9.0.patch
-
-packageExtensions:
-  '@vercel/og@1.0.3':
-    dependencies:
-      harfbuzzjs: 0.10.0
 
 overrides:
   deepmerge-ts: '>=8.0.1 <9'
@@ -72,7 +66,6 @@ overrides:
   ip-address: '>=10.3.1 <11'
   qs: '>=6.16.1 <7'
   zod: '>=4.6.6 <5'
-  '@vercel/og': '>=1.0.3 <2'
   '@xmldom/xmldom': '>=0.8.15 <0.9'
   browserslist: '>=4.28.7 <5'
   baseline-browser-mapping: '>=2.11.0 <3'

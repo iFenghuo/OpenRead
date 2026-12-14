@@ -1,5 +1,10 @@
 # Readest Architecture
 
+> This is an upstream architecture reference, not the OpenRead deployment
+> guide. OpenRead builds a static Web/PWA and uses the repository-root
+> Worker and Wrangler configuration with private R2. It does not deploy
+> Readest’s OpenNext Worker or its scheduled jobs.
+
 This document gives a system-level view of Readest: how the pieces fit together,
 which side of the wire each piece runs on, and what each module is responsible
 for. It complements [`code-layout.md`](./code-layout.md), which focuses on the
@@ -84,8 +89,7 @@ flowchart LR
 ```
 
 The `Backend` box is **the same code on all clients**. In the web target it is
-deployed as a Cloudflare Worker (via `@opennextjs/cloudflare` and
-`wrangler.toml`). In the Tauri targets the same routes are served by a Next.js
+deployed by upstream as a Cloudflare Worker (via `@opennextjs/cloudflare`). In the Tauri targets the same routes are served by a Next.js
 runtime, but most clients hit the production deployment over HTTPS.
 
 ## 2. Process boundaries

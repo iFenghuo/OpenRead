@@ -151,9 +151,8 @@ test('caps the meter at 100 percent but keeps the true scanned amount and partia
   expect(screen.getByRole('status').textContent).toContain('只显示已扫描部分');
 });
 
-test('revalidates an expired result while open, stops on close, and reloads stale data on reopen', async () => {
+test('keeps the displayed result without polling and reloads stale data on reopen', async () => {
   vi.useFakeTimers();
-  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
   const fetchMock = vi.fn(async () =>
     Response.json({ usedBytes: '2500', capacityLimitBytes: null, complete: true }),
   );
@@ -161,20 +160,17 @@ test('revalidates an expired result while open, stops on close, and reloads stal
   render(<R2UsageButton />);
   await act(async () => void showUsage());
   expect(screen.getByRole('meter')).toBeTruthy();
-  await advance(29_999);
+  await advance(3_600_000);
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  await advance(1);
-  expect(fetchMock).toHaveBeenCalledTimes(2);
   fireEvent.click(screen.getByText('Close'));
   await advance(90_000);
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
   await act(async () => void showUsage());
-  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
-test('defers expiry revalidation in a hidden tab and does not poll after an error', async () => {
+test('does not refresh on a visibility change or poll after a failed manual refresh', async () => {
   vi.useFakeTimers();
-  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
   const fetchMock = vi
     .fn()
     .mockResolvedValueOnce(
@@ -184,12 +180,10 @@ test('defers expiry revalidation in a hidden tab and does not poll after an erro
   vi.stubGlobal('fetch', fetchMock);
   render(<R2UsageButton />);
   await act(async () => void showUsage());
-  visibility.mockReturnValue('hidden');
-  fireEvent(document, new Event('visibilitychange'));
   await advance(60_000);
-  expect(fetchMock).toHaveBeenCalledTimes(1);
-  visibility.mockReturnValue('visible');
   await act(async () => void fireEvent(document, new Event('visibilitychange')));
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: '刷新' })));
   expect(fetchMock).toHaveBeenCalledTimes(2);
   expect(screen.getByRole('status').textContent).toContain('暂时无法读取');
   await advance(90_000);

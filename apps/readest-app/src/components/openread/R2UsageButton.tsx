@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { MdStorage } from 'react-icons/md';
 import Dialog from '@/components/Dialog';
 import { useLibraryStore } from '@/store/libraryStore';
-import { formatBytes, getBookUsageRows, isR2Usage, type R2Usage } from './r2Usage';
+import { createByteFormatter, getBookUsageRows, isR2Usage, type R2Usage } from './r2Usage';
 
 // Standard storage allowance at release, used only as a visual baseline.
 const FREE_STORAGE_REFERENCE_BYTES = 10_000_000_000;
@@ -57,6 +57,7 @@ type UsageState = 'loading' | 'needsSetup' | 'auth' | 'unavailable' | R2Usage;
 export default function R2UsageButton() {
   const { i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? 'en';
+  const formatBytes = useMemo(() => createByteFormatter(locale), [locale]);
   const copy = /^zh(?:-|$)/i.test(locale) ? labels.zh : labels.en;
   const cached = useRef<{ value: R2Usage; expires: number } | null>(null);
   const [open, setOpen] = useState(false);
@@ -67,9 +68,9 @@ export default function R2UsageButton() {
   const usage = typeof state === 'object' ? state : null;
   const sizes = usage?.bookBytes;
   const shownBytes = usage
-    ? (usage.complete ? '' : copy.atLeast) + formatBytes(usage.usedBytes, locale)
+    ? (usage.complete ? '' : copy.atLeast) + formatBytes(usage.usedBytes)
     : '—';
-  const freeLimit = formatBytes(String(FREE_STORAGE_REFERENCE_BYTES), locale);
+  const freeLimit = formatBytes(String(FREE_STORAGE_REFERENCE_BYTES));
   const percentage = usage
     ? Math.min(100, (Number(usage.usedBytes) / FREE_STORAGE_REFERENCE_BYTES) * 100)
     : 0;
@@ -91,76 +92,60 @@ export default function R2UsageButton() {
 
   useEffect(() => {
     if (!open) return;
-    const controller = new AbortController();
-    let active = true;
-    let requestTimer: ReturnType<typeof setTimeout> | undefined;
-    let expiryTimer: ReturnType<typeof setTimeout> | undefined;
-
-    const refreshExpired = () => {
-      const entry = cached.current;
-      if (document.visibilityState === 'hidden' || !entry || entry.expires > Date.now()) return;
-      cached.current = null;
-      setRefresh((n) => n + 1);
-    };
-    const scheduleExpiry = (expires: number) => {
-      expiryTimer = setTimeout(refreshExpired, Math.max(0, expires - Date.now()));
-    };
-    document.addEventListener('visibilitychange', refreshExpired);
-
+    // Revalidate on open or explicit refresh, not while someone reads the dialog.
     const entry = cached.current;
     if (entry && entry.expires > Date.now()) {
       setState(entry.value);
       setRefreshing(false);
-      scheduleExpiry(entry.expires);
-    } else {
-      cached.current = null;
-      setRefreshing(true);
-      setState((previous) => (typeof previous === 'object' ? previous : 'loading'));
-      requestTimer = setTimeout(() => controller.abort(), 12000);
-      void (async () => {
-        try {
-          const response = await fetch('/api/openread/r2-usage', {
-            cache: 'no-store',
-            credentials: 'same-origin',
-            redirect: 'manual',
-            signal: controller.signal,
-          });
-          const result: unknown =
-            response.ok || response.status === 503 ? await response.json().catch(() => null) : null;
-          if (!active) return;
-
-          if (response.ok && isR2Usage(result)) {
-            const expires = Date.now() + USAGE_CACHE_TTL_MS;
-            cached.current = { value: result, expires };
-            setState(result);
-            scheduleExpiry(expires);
-          } else if (response.type === 'opaqueredirect' || [401, 403].includes(response.status)) {
-            setState('auth');
-          } else if (
-            response.status === 503 &&
-            result &&
-            typeof result === 'object' &&
-            'error' in result &&
-            result.error === 'credentials_required'
-          ) {
-            setState('needsSetup');
-          } else {
-            setState('unavailable');
-          }
-        } catch {
-          if (active) setState('unavailable');
-        } finally {
-          clearTimeout(requestTimer);
-          if (active) setRefreshing(false);
-        }
-      })();
+      return;
     }
+
+    const controller = new AbortController();
+    let active = true;
+    cached.current = null;
+    setRefreshing(true);
+    setState((previous) => (typeof previous === 'object' ? previous : 'loading'));
+    const requestTimer = setTimeout(() => controller.abort(), 12000);
+    void (async () => {
+      try {
+        const response = await fetch('/api/openread/r2-usage', {
+          cache: 'no-store',
+          credentials: 'same-origin',
+          redirect: 'manual',
+          signal: controller.signal,
+        });
+        const result: unknown =
+          response.ok || response.status === 503 ? await response.json().catch(() => null) : null;
+        if (!active) return;
+
+        if (response.ok && isR2Usage(result)) {
+          const expires = Date.now() + USAGE_CACHE_TTL_MS;
+          cached.current = { value: result, expires };
+          setState(result);
+        } else if (response.type === 'opaqueredirect' || [401, 403].includes(response.status)) {
+          setState('auth');
+        } else if (
+          response.status === 503 &&
+          result &&
+          typeof result === 'object' &&
+          'error' in result &&
+          result.error === 'credentials_required'
+        ) {
+          setState('needsSetup');
+        } else {
+          setState('unavailable');
+        }
+      } catch {
+        if (active) setState('unavailable');
+      } finally {
+        clearTimeout(requestTimer);
+        if (active) setRefreshing(false);
+      }
+    })();
     return () => {
       active = false;
       clearTimeout(requestTimer);
-      clearTimeout(expiryTimer);
       controller.abort();
-      document.removeEventListener('visibilitychange', refreshExpired);
     };
   }, [open, refresh]);
 
@@ -240,13 +225,13 @@ export default function R2UsageButton() {
                   {removed > 0n && (
                     <p>
                       {copy.removed} {lowerBound}
-                      {formatBytes(String(removed), locale)}
+                      {formatBytes(String(removed))}
                     </p>
                   )}
                   {other > 0n && (
                     <p>
                       {copy.other} {lowerBound}
-                      {formatBytes(String(other), locale)}
+                      {formatBytes(String(other))}
                     </p>
                   )}
                   {books.length ? (
@@ -259,7 +244,7 @@ export default function R2UsageButton() {
                           <span className='min-w-0 break-words'>{title}</span>
                           <span className='shrink-0 tabular-nums'>
                             {lowerBound}
-                            {formatBytes(size, locale)}
+                            {formatBytes(size)}
                           </span>
                         </li>
                       ))}

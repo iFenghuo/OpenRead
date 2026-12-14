@@ -1,1 +1,0 @@
-ebook,bücher,lesen,mobi,azw3,bibliothek,notizen,übersetzen,wörterbuch,eink,calibre,opds,koreader

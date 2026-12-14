@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { GiftCardRow } from '@/types/gift';
 
 const h = vi.hoisted(() => ({
@@ -42,15 +42,10 @@ vi.mock('@/libs/payment/gift/claim', () => ({
   },
 }));
 
-vi.mock('@/libs/payment/gift/reconcile', () => ({
-  reconcileGiftCards: async () => ({ claimed: 0, synced: 0, draftsDeleted: 0 }),
-}));
-
 import { POST as draft } from '@/app/api/gift/draft/route';
 import { GET as cards, PATCH as patchCard } from '@/app/api/gift/cards/route';
 import { POST as claim } from '@/app/api/gift/claim/route';
 import { POST as redeem } from '@/app/api/gift/redeem/route';
-import { POST as reconcile } from '@/app/api/gift/reconcile/route';
 
 const ID = '3f2b8c1e-5a4d-4e8f-9b7a-1c2d3e4f5a6b';
 const req = (method: string, body?: unknown, headers: Record<string, string> = {}) =>
@@ -69,10 +64,6 @@ beforeEach(() => {
   h.testCode = false;
   h.claimForEmail = 0;
   h.claimedEmailArgs = [];
-  delete process.env['GIFT_RECONCILE_TOKEN'];
-});
-afterEach(() => {
-  delete process.env['GIFT_RECONCILE_TOKEN'];
 });
 
 describe('gift routes', () => {
@@ -168,14 +159,5 @@ describe('gift routes', () => {
     const res = await redeem(req('POST', { code: 'AAAA' }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ card: null });
-  });
-
-  it('reconcile 503 without a token and 401 with a wrong one', async () => {
-    expect((await reconcile(req('POST', undefined, { 'x-gift-token': 'a' }))).status).toBe(503);
-    process.env['GIFT_RECONCILE_TOKEN'] = 'secret';
-    expect((await reconcile(req('POST', undefined, { 'x-gift-token': 'wrong' }))).status).toBe(401);
-    const ok = await reconcile(req('POST', undefined, { 'x-gift-token': 'secret' }));
-    expect(ok.status).toBe(200);
-    expect(await ok.json()).toEqual({ claimed: 0, synced: 0, draftsDeleted: 0 });
   });
 });
