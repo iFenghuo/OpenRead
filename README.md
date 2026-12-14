@@ -10,53 +10,147 @@ OpenRead 基于 [Readest](https://github.com/readest/readest)，部署在自己�
 - 上传后，书架、阅读进度和笔记会在同一站点的设备间后台同步。已缓存的书可以离线阅读。
 - 点书架右上角的「用量」查看当前占用。点「刷新」后，书籍按占用从大到小显示。免费容量上限仅作提醒，实际额度以 Cloudflare 为准。
 
-## 构建
+## 部署教程
 
-本项目随 Git 仓库更新，不使用独立发行版版本号。可通过「关于 → 获取此部署的源码」查看当前部署对应的提交。
+准备好 GitHub 账号和已开通 R2 的 Cloudflare 账号。首次开通 R2 时，Cloudflare 可能会要求填写付款信息。使用默认配置时，全程可以在浏览器里完成，无需在电脑上安装开发工具。
 
-新部署默认 Worker 名为 `openread`，私有 R2 桶名为 `openread-library`。升级已有站点时，沿用原 Worker 名及已绑定的桶，避免连到空书库。
+已有站点请直接看[如何更新](#如何更新)，保留原来的 Worker 和存储桶。
 
-### 一、手动部署到 Cloudflare
+### 1. Fork 仓库
 
-1. **Fork 仓库。** 打开 [OpenRead](https://github.com/inkzer0/OpenRead)，点 **Fork → Create fork**，所有者选自己。已有 fork 就跳过。
-2. **建私有桶。** Cloudflare → **R2 对象存储 → 创建存储桶**，名称填 `openread-library`，不要开启公开访问。升级已有站点时沿用原桶。
-3. **导入仓库。** 打开 [Workers 和 Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) → **创建应用程序 → 导入现有仓库 → GitHub**。按提示授权，然后选**自己的 OpenRead fork**，不要选其他仓库。
-4. **填表后点部署。**
+打开 [Fork OpenRead](https://github.com/inkzer0/OpenRead/fork)，选择自己的 GitHub 账号，点击 **Create fork**。已有 Fork 可以跳过。
 
-   | 字段 | 填写值 |
-   | --- | --- |
-   | Worker 名称 | `openread` |
-   | 生产分支 | `main` |
-   | 根目录 | `/`（仓库根目录） |
-   | 构建命令 | 留空 |
-   | 部署命令 | `npx wrangler deploy` |
-   | 构建变量 | 名称 `SKIP_DEPENDENCY_INSTALL`，值 `true` |
+### 2. 创建私有 R2 存储桶
 
-   找不到构建变量入口？在 Worker 的 **设置 → 构建 → 构建变量和机密** 添加，再重试构建。
-5. **确认部署。** 构建成功后，从 Worker 的 **概览** 复制 `workers.dev` 地址。在 **绑定** 确认 `BUCKET` 指向 `openread-library`。**部署会自动绑定，不用手动添加。** 若自己改了 Worker 或桶的名字，仓库根目录 `wrangler.toml` 里也要改成一致。
+登录 [Cloudflare 控制台](https://dash.cloudflare.com/)，进入 **R2 对象存储 → 创建存储桶**。名称填写 `openread-library`，位置和存储类别使用默认值。
 
-找不到仓库，先查 GitHub 授权；报「找不到静态文件」，先查是否选了自己的 OpenRead fork、`main` 和仓库根目录。
+保持公开访问关闭。Worker 通过绑定读写书库，无需创建 R2 API 密钥。
 
-### 二、本地构建
+### 3. 连接 GitHub 并部署
 
-使用 Node.js 24 和仓库锁定的 pnpm 版本。只构建 Web/PWA 不需要 Rust、Android SDK 或 Xcode。
+在同一个 Cloudflare 账号下打开 [Workers 和 Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages)，选择 **创建应用程序 → 导入现有仓库 → GitHub**。按提示授权，选择**自己账号下的 OpenRead 仓库**。
+
+| 字段 | 填写内容 |
+| --- | --- |
+| Worker 名称 | `openread` |
+| 生产分支 | `main` |
+| 根目录 | `/`（仓库根目录） |
+| 构建命令 | **留空** |
+| 部署命令 | `npx wrangler deploy` |
+
+在 **构建变量和机密** 中添加以下变量，然后点击 **部署**。
+
+| 类型 | 变量名 | 值 |
+| --- | --- | --- |
+| 纯文本 | `SKIP_DEPENDENCY_INSTALL` | `true` |
+
+这个变量让 Cloudflare 跳过默认的依赖安装。部署时，Wrangler 会按 [wrangler.toml](wrangler.toml) 里的 `[build]` 配置准备源码、安装网页版所需的依赖并构建网站，所以构建命令留空即可。
+
+如果创建时看不到变量入口，先创建 Worker，再进入 **设置 → 构建 → 构建变量和机密** 添加变量，保存后重试构建。
+
+部署成功后，在 Worker 的 **绑定** 页面确认 `BUCKET` 指向 `openread-library`。仓库已配置自动绑定，无需重复添加。
+
+### 4. 设置访问密钥
+
+站点默认锁定。打开 Worker 的 **设置 → 变量和机密 → 添加**，按下表填写并保存部署。
+
+| 类型 | 名称 | 值 |
+| --- | --- | --- |
+| Secret（机密） | `OPENREAD_SITE_KEY` | 自己生成的随机密钥 |
+
+密钥长度为 24～128 个字符，只能使用英文字母、数字、下划线和连字符。建议用密码管理器生成并保存至少 32 位的随机密钥。也可以在装有 OpenSSL 的电脑上运行 `openssl rand -hex 24`，生成 48 位密钥。
+
+> [!IMPORTANT]
+> `OPENREAD_SITE_KEY` 是 Worker 运行时读取的机密。请勿将它填入上一步的构建变量、写进仓库或发到公开渠道。同一站点共用一个书架，持有密钥的人都能访问。
+
+### 5. 首次访问
+
+从 Worker 的 **概览** 复制 `workers.dev` 地址，在末尾加上 `/#key=你的访问密钥`。把下面的域名和密钥换成自己的，再用浏览器打开。
+
+```text
+https://openread.example.workers.dev/#key=你的访问密钥
+```
+
+看到书架且地址栏中的密钥消失，就表示解锁成功。每个浏览器的会话有效期为 7 天。换设备或会话过期后，重新打开完整链接即可。请妥善保管带密钥的链接。
+
+## 配置说明
+
+使用默认名称时，无需修改 [wrangler.toml](wrangler.toml)。
+
+| 配置项 | 默认值 | 用途 |
+| --- | --- | --- |
+| `name` | `openread` | Worker 名称 |
+| `bucket_name` | `openread-library` | `BUCKET` 绑定的私有 R2 存储桶 |
+| `assets.directory` | `./apps/readest-app/out` | `ASSETS` 提供的网页静态文件 |
+| `OPENREAD_UNLOCK_LIMIT` | 每 60 秒 10 次 | 限制解锁请求频率 |
+
+<details>
+<summary>自定义 Worker 名称、存储桶或域名</summary>
+
+如果使用其他名称，请在部署前修改自己仓库根目录的 `wrangler.toml`，让顶层的 `name` 和 `[[r2_buckets]]` 下的 `bucket_name` 与实际资源一致。保留绑定名 `BUCKET`。
+
+如需自定义域名，在 Worker 的 **设置 → 域和路由** 添加自定义域。绑定生效后，用新域名重新打开带密钥的链接。
+
+</details>
+
+## 如何更新
+
+1. 打开自己的 GitHub 仓库，点击 **Sync fork → Update branch**。如果改过 `wrangler.toml`，合并时保留自己的 Worker 名称和存储桶名称。
+2. 已开启自动部署的 Worker 会随生产分支更新。若未开启，请在 Cloudflare 手动触发新构建。
+3. 部署完成后，在站点的 **关于 → 获取此部署的源码** 核对提交，并确认原书架可以正常打开。
+
+项目随 Git 仓库更新，不使用独立发行版版本号。更新前建议备份重要数据，回滚 Worker 不会回滚 R2 中的数据。
+
+## 本地构建
+
+<details>
+<summary>在本地构建和测试 Web / PWA</summary>
+
+准备 Git、Node.js 24 和仓库指定的 pnpm 版本。无需 Rust、Android SDK 或 Xcode。
 
 ```sh
+git clone https://github.com/inkzer0/OpenRead.git
+cd OpenRead
+npm install -g pnpm@11.1.1
 node scripts/prepare-openread-sources.mjs
 pnpm --filter @readest/readest-app... install --frozen-lockfile
 pnpm --filter @readest/readest-app build:openread
 ```
 
-产物在 `apps/readest-app/out`。要检查完整上游工作区的开发脚本，可改用
-`pnpm install --frozen-lockfile` 安装全部工作区。本地验收可运行
-`node --test cloudflare/*.test.mjs`、`pnpm --filter @readest/readest-app lint`，
-以及构建后的 `node scripts/test-openread.mjs`（需要 Playwright Chromium，只使用模拟桶）。
+构建产物位于 `apps/readest-app/out`。构建成功后，可运行以下测试。浏览器测试使用本地模拟桶，不会读写线上书库。
 
-## 首次访问
+```sh
+node --test cloudflare/*.test.mjs
+pnpm --filter @readest/readest-app exec playwright install chromium
+node scripts/test-openread.mjs
+```
 
-站点默认锁定。部署者需要使用时，在 Worker 的 **设置 → 变量和机密 → 添加**，类型选 **Secret（机密）**，名称填 `OPENREAD_SITE_KEY`，值填自己的长随机密钥。密钥不填在构建表里，也不要写进 GitHub。
+如需完整工作区的开发依赖，运行 `pnpm install --frozen-lockfile`。检查网页代码可运行 `pnpm --filter @readest/readest-app lint`。
 
-设置生效后，打开 `https://你的站点/#key=你的密钥`。看到书架、地址栏不再显示密钥，就解锁成功。每个浏览器的会话有效期为 7 天，不要公开分享带密钥的链接。
+</details>
+
+## 常见问题
+
+<details>
+<summary>Cloudflare 找不到仓库，或部署时提示找不到静态文件怎么办？</summary>
+
+找不到仓库时，检查 Cloudflare 的 GitHub 应用是否获准访问自己的 Fork。缺少静态文件时，先确认仓库、生产分支和根目录，再查看构建日志中最早出现的错误，检查源码准备、依赖安装和网页构建是否成功。
+
+</details>
+
+<details>
+<summary>设置了密钥，为什么仍然无法解锁？</summary>
+
+确认 `OPENREAD_SITE_KEY` 保存到了当前 Worker 的运行时机密中，且已部署生效。检查密钥长度和字符范围，再用包含 `/#key=` 的完整链接打开站点。更换密钥后，请使用新链接重新解锁。
+
+</details>
+
+<details>
+<summary>更新后书架突然变空怎么办？</summary>
+
+先不要重复导入。确认访问的是原来的 Worker，再检查 `BUCKET` 是否仍指向原来的 R2 存储桶。新建的空桶不会自动继承旧桶里的书籍。
+
+</details>
 
 ## 数据与备份
 
@@ -65,8 +159,6 @@ pnpm --filter @readest/readest-app build:openread
 - **删除和用量：** 从书架移除后，云端文件仍可能占空间。用量页会区分书架书籍、已移除书籍及其他文件；大桶扫描未完成时会注明。免费容量上限只是提醒，不是本桶的硬上限或账户剩余额度。
 - **升级和备份：** 升级应保留原 Worker 的私有桶绑定。若书架突然变空，先核对绑定，不要直接重复导入。重要书籍请自行保留正文和书架、阅读配置的备份；回滚 Worker 不会回滚桶内数据。已连接 Git 分支的 Worker 可能随分支推送自动部署。
 - **常见错误：** 提示访问过期时，重新打开管理员提供的完整访问链接；提示元数据太大时，待传副本会保留，可先保存副本。更多规则见[书库维护与存储设计](docs/openread-r2-safety.md)；本地前后对比见[性能记录](docs/openread-web-metrics.md)。
-
-同一个站点共用一个书架，持有密钥的人都能访问。
 
 ## 开源协议与源码
 
