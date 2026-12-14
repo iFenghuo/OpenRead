@@ -16,21 +16,53 @@ OpenRead 基于 [Readest](https://github.com/readest/readest)，部署在自己�
 
 新部署默认 Worker 名为 `openread`，私有 R2 桶名为 `openread-library`。升级已有站点时，沿用原 Worker 名及已绑定的桶，避免连到空书库。
 
-### 一、手动构建
+### 一、手动部署到 Cloudflare（从零开始）
 
-1. 在 GitHub fork [OpenRead](https://github.com/inkzer0/OpenRead)。已经 fork 的话，直接用自己的仓库。
-2. 在 Cloudflare 开通 R2，创建私有桶 `openread-library`。升级已有站点时保留原桶，不要新建空桶替换它。
-3. 打开 [Cloudflare Workers 和 Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages)，选择「创建应用程序 → 从 GitHub 导入现有仓库」。授权 GitHub 后，选自己的 OpenRead fork 和 `main` 分支。新部署的 Worker 名用 `openread`，与 `wrangler.toml` 一致。
-4. 按下表填写构建设置，然后点击部署。
+**准备：** 一个 GitHub 账号和一个 Cloudflare 账号。全程用网页操作，不用安装 Git、Node.js 或 Wrangler，也不需要自定义域名。以下按第一次部署写；已有站点升级时，保留原 Worker 和原 R2 桶。
 
-   | 设置 | 值 |
-   | --- | --- |
-   | 根目录 | `/` |
-   | 构建命令 | 留空 |
-   | 部署命令 | `npx wrangler deploy` |
-   | 构建变量 | 名称：`SKIP_DEPENDENCY_INSTALL`；值：`true` |
+#### 第 1 步：把 OpenRead fork 到自己的 GitHub
 
-   这项只用于构建：跳过 Cloudflare 的自动依赖安装，由 OpenRead 的构建脚本安装。这里不填站点密钥。
+1. 登录 GitHub，打开 [OpenRead 原仓库](https://github.com/inkzer0/OpenRead)，点击右上角 **Fork**。
+2. **Owner** 选自己的账号，仓库名可保留 `OpenRead`，然后点 **Create fork**。
+3. 打开刚建的仓库，确认左上角显示的是 **你的用户名 / OpenRead**（如果改过名，就显示你取的名字），分支是 `main`，文件列表里能看到 `wrangler.toml`。已经 fork 过就用现有的，不必再建一次。
+
+#### 第 2 步：创建一个私有 R2 桶
+
+1. 登录 Cloudflare，在左侧进入 **R2 对象存储（R2 Object Storage）**。第一次用 R2，先按 Cloudflare 的页面提示开通服务。
+2. 点 **创建存储桶（Create bucket）**，名称填 `openread-library`，其余选项保持默认，然后创建。
+3. 打开这个桶的设置，确认没有启用 **Public Development URL**，也没有绑定公开自定义域名。用户访问的是 Worker 的网址，不是存储桶的网址。
+
+> 如果同一账号里已经有这个名字的桶，先核对是不是这套 OpenRead 的桶。不要清空或拿别的应用的桶来用。若自行改桶名，也要把自己 fork 根目录的 `wrangler.toml` 里的 `bucket_name` 改成同一个名字；绑定名 `BUCKET` 不改。
+
+#### 第 3 步：让 Cloudflare 连接自己的 OpenRead 仓库
+
+1. 打开 [Workers 和 Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages)，点击 **创建应用程序（Create application）**，选择 **GitHub / 导入现有仓库（Import an existing repository）**。创建的是 **Worker**，不要选 Pages。
+2. 如果跳到 GitHub，按提示授权 **Cloudflare Workers and Pages**。如果只授权部分仓库，记得勾上自己的 OpenRead fork。
+3. 回到仓库列表，选 **你自己的 OpenRead fork**。如果列表里没有，先检查 GitHub 授权范围，不要选另一个仓库凑数。
+
+#### 第 4 步：照表填写，然后部署
+
+| 页面字段 | 填什么 |
+| --- | --- |
+| Worker 名称 / 项目名 | `openread`（必须与自己仓库根目录 `wrangler.toml` 的 `name` 一致） |
+| 生产分支 | `main` |
+| 根目录 | 仓库根目录 `/`；如果留空就代表根目录，保持默认即可 |
+| 构建命令 | **留空**。仓库的 `wrangler.toml` 已经写好了构建步骤 |
+| 部署命令 | `npx wrangler deploy` |
+| 构建变量 | 新增一条普通变量：**名称** `SKIP_DEPENDENCY_INSTALL`，**值** `true` |
+
+如果创建页面没显示构建变量，到这个 Worker 的 **设置 → 构建 → 构建变量和机密** 添加，再重试构建。这个变量只让 Cloudflare 跳过它自己的自动安装，依赖仍由项目脚本安装；这里不填站点密钥。
+
+点击 **部署（Deploy）**，等构建成功。在 Worker 的 **概览** 找到站点的 `workers.dev` 地址，并在 **绑定** 确认 `BUCKET` 指向刚才的私有桶。网页静态资源由配置里的 `ASSETS` 提供，不用手动上传文件。
+
+#### 卡住了先看这里
+
+| 看到什么 | 下一步 |
+| --- | --- |
+| 在 Cloudflare 里找不到自己的 fork | 检查 GitHub 账号和 Cloudflare GitHub App 的仓库授权，再回 Cloudflare 刷新列表 |
+| 日志说 `Could not detect a directory containing static files` | 先看「设置 → 构建」连的是不是自己的 OpenRead fork 和 `main`，根目录是不是仓库根目录。不要先去找或上传静态文件 |
+| 找不到 R2 桶，或书架突然空了 | 核对 Cloudflare 账号、`BUCKET` 绑定和 `wrangler.toml` 里的桶名；不要为了重试删除原桶或重复导入 |
+| 构建显示成功，打开网页却提示 `OpenRead site key required` | 部署已完成，站点只是还没设置访问密钥。需要使用时，按下文「首次访问」设置 |
 
 ### 二、本地构建
 
@@ -49,8 +81,12 @@ pnpm --filter @readest/readest-app build:openread
 
 ## 首次访问
 
-1. 部署完成后，确认 Worker 已绑定 `BUCKET` 和 `ASSETS`。站点默认锁定。需要使用时，由部署者在 Worker 的「设置 → 变量和机密」新增 `OPENREAD_SITE_KEY`，类型选 **Secret（机密）**，值填自己生成的长随机密钥。这是站点运行时的设置，不是构建变量。不要把密钥写进仓库，也不要公开存储桶。
-2. 首次在设备上打开 `https://你的站点/#key=你的密钥`。验证成功后，地址栏会移除密钥，浏览器会话有效期为 7 天。不要公开分享带密钥的链接；换密钥后，设备需要重新验证。
+部署完成后，站点默认锁定。部署者需要打开阅读器时，自行设置站点密钥：
+
+1. 在 Cloudflare 打开刚部署的 Worker，进入 **设置（Settings）→ 变量和机密（Variables and Secrets）→ 添加（Add）**。不要进「构建变量和机密」。
+2. 类型选 **Secret（机密）**，名称填 `OPENREAD_SITE_KEY`，值填自己生成的长随机密钥。点击保存；如果页面要求部署这次设置变更，点 **Deploy** 使其生效。不要把密钥写进 GitHub。
+3. 复制 Worker 概览里的站点地址，在末尾加上 `/#key=你的密钥`（已有末尾斜杠就不用再加）。例如 `https://openread.example.workers.dev/#key=替换成你自己的密钥`。在浏览器地址栏直接打开这个完整地址。
+4. 看到书架、且地址栏里的密钥消失，就表示验证成功。当前浏览器的会话有效期为 7 天。可以先导入一本小 EPUB 或 TXT，打开后翻一页，再刷新书架确认书还在。不要公开分享带密钥的链接；更换密钥后，设备需要重新解锁。
 
 ## 数据与备份
 
