@@ -18,13 +18,13 @@ OpenRead 基于 [Readest](https://github.com/readest/readest)，部署在自己�
 
 ### 一、手动部署到 Cloudflare（从零开始）
 
-**准备：** 一个 GitHub 账号和一个 Cloudflare 账号。全程用网页操作，不用安装 Git、Node.js 或 Wrangler，也不需要自定义域名。以下按第一次部署写；已有站点升级时，保留原 Worker 和原 R2 桶。
+**开始前：** 在浏览器里分别登录 GitHub 和 Cloudflare。下面以第一次部署为例，不用安装软件，也不用买域名。已有站点只想升级？保留现有 Worker 和 R2 桶，不要按新建流程重来。
 
-#### 第 1 步：把 OpenRead fork 到自己的 GitHub
+#### 第 1 步：在 GitHub 复制一份 OpenRead
 
-1. 登录 GitHub，打开 [OpenRead 原仓库](https://github.com/inkzer0/OpenRead)，点击右上角 **Fork**。
-2. **Owner** 选自己的账号，仓库名可保留 `OpenRead`，然后点 **Create fork**。
-3. 打开刚建的仓库，确认左上角显示的是 **你的用户名 / OpenRead**（如果改过名，就显示你取的名字），分支是 `main`，文件列表里能看到 `wrangler.toml`。已经 fork 过就用现有的，不必再建一次。
+1. 打开 [OpenRead 原仓库](https://github.com/inkzer0/OpenRead)，点右上角 **Fork**。已经 fork 过的，直接打开自己那份仓库，跳到本步第 3 条。
+2. 在 **Owner（所有者）** 里选自己的账号。仓库名保留 `OpenRead` 就行，然后点 **Create fork（创建 fork）**。
+3. 确认打开的是**你自己的仓库**：左上角斜杠前是你的 GitHub 用户名，分支选 `main`，文件列表里有 `wrangler.toml`。下一步在 Cloudflare 要选的就是这份仓库。
 
 #### 第 2 步：创建一个私有 R2 桶
 
@@ -53,7 +53,9 @@ OpenRead 基于 [Readest](https://github.com/readest/readest)，部署在自己�
 
 如果创建页面没显示构建变量，到这个 Worker 的 **设置 → 构建 → 构建变量和机密** 添加，再重试构建。这个变量只让 Cloudflare 跳过它自己的自动安装，依赖仍由项目脚本安装；这里不填站点密钥。
 
-点击 **部署（Deploy）**，等构建成功。在 Worker 的 **概览** 找到站点的 `workers.dev` 地址，并在 **绑定** 确认 `BUCKET` 指向刚才的私有桶。网页静态资源由配置里的 `ASSETS` 提供，不用手动上传文件。
+1. 核对表格里的设置，点 **部署（Deploy）**。等待构建结果显示 **成功（Success）**。如果显示失败，点开构建日志，按下表排查。
+2. 回到这个 Worker 的 **概览（Overview）**，复制它的 `workers.dev` 网址。这是之后打开阅读器用的地址。
+3. 点 Worker 的 **绑定（Bindings）**，确认 `BUCKET` 指向第 2 步建的私有桶。这样就完成部署了。不用自己上传网页文件；如果暂时不设置访问密钥，站点会保持锁定。
 
 #### 卡住了先看这里
 
@@ -86,7 +88,9 @@ pnpm --filter @readest/readest-app build:openread
 1. 在 Cloudflare 打开刚部署的 Worker，进入 **设置（Settings）→ 变量和机密（Variables and Secrets）→ 添加（Add）**。不要进「构建变量和机密」。
 2. 类型选 **Secret（机密）**，名称填 `OPENREAD_SITE_KEY`，值填自己生成的长随机密钥。点击保存；如果页面要求部署这次设置变更，点 **Deploy** 使其生效。不要把密钥写进 GitHub。
 3. 复制 Worker 概览里的站点地址，在末尾加上 `/#key=你的密钥`（已有末尾斜杠就不用再加）。例如 `https://openread.example.workers.dev/#key=替换成你自己的密钥`。在浏览器地址栏直接打开这个完整地址。
-4. 看到书架、且地址栏里的密钥消失，就表示验证成功。当前浏览器的会话有效期为 7 天。可以先导入一本小 EPUB 或 TXT，打开后翻一页，再刷新书架确认书还在。不要公开分享带密钥的链接；更换密钥后，设备需要重新解锁。
+4. 看到书架，而且地址栏里的 `#key=…` 已经消失，就表示解锁成功。这个浏览器会记住访问状态 7 天。不要公开分享带密钥的链接；更换密钥后，每个设备都要重新解锁。
+
+**想确认书真的存进了 R2？** 在书架导入一本小 EPUB 或 TXT，等上传完成。再换一个浏览器或开无痕窗口，用同样的方式解锁。能在新窗口看到并打开这本书，就不是只存在原浏览器里。
 
 ## 数据与备份
 
