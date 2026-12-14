@@ -98,6 +98,22 @@ https://openread.example.workers.dev/#key=你的访问密钥
 
 ## 如何更新
 
+### 自动更新（推荐）
+
+在直接从 `inkzer0/OpenRead` Fork 的仓库里打开 **Actions**，按提示启用工作流。确认 [Sync OpenRead](.github/workflows/sync-fork.yml) 已启用即可，无需配置变量或个人访问令牌。已有 Fork 如果看不到工作流，请先手动更新一次。
+
+工作流每天北京时间 03:17 左右将上游 `main` 的新提交合并到你的 `main` 分支。若 Cloudflare 已监听该分支并开启自动部署，同步后可在 Cloudflare 查看部署结果。
+
+| 操作 | 在自己的 Fork 中选择 |
+| --- | --- |
+| 立即同步 | Actions → Sync OpenRead → Run workflow → 选择 `main` |
+| 关闭自动同步 | Actions → Sync OpenRead → ⋯ → Disable workflow |
+| 重新开启 | Actions → Sync OpenRead → Enable workflow |
+
+遇到合并冲突时，同步会停止，不会强制覆盖你的修改。若权限不足或分支保护阻止更新，请查看 Actions 日志并手动合并。公共仓库连续 60 天没有活动时，GitHub 可能暂停定时工作流，可按上表重新开启。
+
+### 手动更新
+
 1. 打开自己的 GitHub 仓库，点击 **Sync fork → Update branch**。如果改过 `wrangler.toml`，合并时保留自己的 Worker 名称和存储桶名称。
 2. 已开启自动部署的 Worker 会随生产分支更新。若未开启，请在 Cloudflare 手动触发新构建。
 3. 部署完成后，在站点的 **关于 → 获取此部署的源码** 核对提交，并确认原书架可以正常打开。

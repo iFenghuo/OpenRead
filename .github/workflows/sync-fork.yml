@@ -1,0 +1,36 @@
+name: Sync OpenRead
+
+on:
+  schedule:
+    - cron: '17 19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: openread-sync-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: >-
+      github.event.repository.fork == true &&
+      github.repository != 'inkzer0/OpenRead' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Sync main from inkzer0/OpenRead
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          parent=$(gh api "$repo" --jq '.parent.full_name')
+          if [[ "$parent" != "inkzer0/OpenRead" ]]; then
+            echo "::error::Only direct forks of inkzer0/OpenRead are supported."
+            exit 1
+          fi
+          # GitHub merges non-conflicting changes and rejects conflicts without a force push.
+          gh api --method POST "$repo/merge-upstream" -f branch=main --jq '.message'
