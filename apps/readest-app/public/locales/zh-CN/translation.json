@@ -3131,7 +3131,7 @@
   "This upload is in progress in an open tab.": "这项上传正在一个打开的标签页中处理。",
   "Paused because this book was deleted on another device.": "这本书在其他设备上已删除，上传已暂停。",
   "The deleted cloud copy could not be verified. Save the queued file and import it again.": "无法核对已删除的云端副本。请保存待传副本后重新导入。",
-  "Site access expired. Reopen the original access link to continue.": "站点访问已过期，请重新打开原访问链接。",
+  "Your session has expired. Reopen the site and enter your access key.": "访问已过期，请重新打开站点并输入密钥。",
   "The cloud shelf is too large to update.": "云端书架过大，暂时无法更新。",
   "This file exceeds the upload limit.": "此文件超过上传大小限制。",
   "Storage rejected this file due to access permissions.": "存储服务因权限限制拒绝了此文件。",

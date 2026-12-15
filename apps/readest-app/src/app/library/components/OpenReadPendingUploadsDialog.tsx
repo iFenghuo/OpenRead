@@ -27,7 +27,7 @@ function describe(item: OpenReadPendingImport, _: TranslationFunc) {
           )
         : _('Paused because this book was deleted on another device.');
     case 'auth':
-      return _('Site access expired. Reopen the original access link to continue.');
+      return _('Your session has expired. Reopen the site and enter your access key.');
     case 'metadata':
       return _('The cloud shelf is too large to update.');
     case 'terminal':
