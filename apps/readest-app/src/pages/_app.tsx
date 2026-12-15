@@ -29,7 +29,7 @@ function MyApp({ Component, pageProps }: AppProps) {
           name='description'
           content={
             openRead
-              ? 'OpenRead is a self-hosted ebook reader for Cloudflare Workers.'
+              ? 'Read EPUB and PDF books offline with OpenRead. Sync your library, notes and reading progress across devices using private Cloudflare R2 storage.'
               : 'Readest is an open-source eBook reader supporting EPUB, PDF, and sync across devices.'
           }
         />

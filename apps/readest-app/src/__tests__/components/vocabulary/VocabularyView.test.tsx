@@ -355,6 +355,22 @@ describe('VocabularyView', () => {
     expect(listWords()).toEqual(expect.arrayContaining(['sandworm', 'baum']));
   });
 
+  it.each([
+    ['Export CSV', 'openread-vocabulary.csv'],
+    ['Export to Anki', 'openread-vocabulary-anki.txt'],
+  ])('uses the OpenRead filename for %s', async (action, filename) => {
+    vi.stubEnv('NEXT_PUBLIC_OPENREAD_WORKERS', '1');
+    try {
+      renderWithMenu();
+      openMenu('Export');
+      fireEvent.click(screen.getByRole('menuitem', { name: action }));
+      await waitFor(() => expect(saveFile).toHaveBeenCalled());
+      expect((saveFile.mock.calls[0] as unknown as [string])[0]).toBe(filename);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('exports only the words the filters show', async () => {
     render(
       <DropdownProvider>

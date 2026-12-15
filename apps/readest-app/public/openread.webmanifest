@@ -4,7 +4,7 @@
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
-  "description": "OpenRead is a self-hosted ebook reader for Cloudflare Workers with optional R2 sync.",
+  "description": "Read EPUB and PDF books offline with OpenRead. Sync your library, notes and reading progress across devices using private Cloudflare R2 storage.",
   "icons": [
     {
       "src": "/openread-192.png",

@@ -17,7 +17,7 @@ const title = openRead
   ? 'OpenRead — Self-hosted eBook Reader'
   : 'Readest Web — Free Online EPUB Reader';
 const description = openRead
-  ? 'Read EPUB and PDF in OpenRead, with local notes, read aloud and optional Cloudflare R2 sync.'
+  ? 'Read EPUB and PDF books offline with OpenRead. Sync your library, notes and reading progress across devices using private Cloudflare R2 storage.'
   : 'Read EPUB, PDF and other ebooks in your browser with Readest: free, no install, ' +
     'with highlights, notes and read aloud. Syncs with the Readest apps.';
 const previewImage = 'https://cdn.readest.com/images/open_graph_preview_read_now.png';
@@ -34,6 +34,7 @@ export const metadata: Metadata = {
   manifest: openRead ? '/openread.webmanifest' : '/manifest.json',
   keywords: ['epub', 'pdf', 'ebook', 'reader', appName.toLowerCase(), 'pwa'],
   authors: [
+    ...(openRead ? [{ name: 'OpenRead', url: 'https://github.com/inkzer0/OpenRead' }] : []),
     {
       name: 'readest',
       url: 'https://github.com/readest/readest',

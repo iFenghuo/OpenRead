@@ -198,6 +198,9 @@ export default function AppLockDialog() {
     mode === 'set'
       ? _(
           'Pick a 4-digit PIN. You will need to enter it every time you open Readest. There is no way to recover a forgotten PIN. Clearing the app data is the only way to reset it.',
+        ).replace(
+          'Readest',
+          process.env['NEXT_PUBLIC_OPENREAD_WORKERS'] === '1' ? 'OpenRead' : 'Readest',
         )
       : mode === 'change'
         ? _('Enter your current PIN, then choose a new 4-digit PIN.')
